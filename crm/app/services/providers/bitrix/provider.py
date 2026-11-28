@@ -1,16 +1,14 @@
 """Bitrix24 CRM provider."""
-import logging
-from infra.crypto import encrypt, decrypt
 from app.services.providers.base import CrmProvider
 from app.services.providers.bitrix.client import BitrixClient
-from core.config import settings
-
-log = logging.getLogger("uvicorn.error")
+from infra.crypto import decrypt, encrypt
 
 
 class BitrixProvider(CrmProvider):
     def _client(self) -> BitrixClient:
-        return BitrixClient(self.conn.domain, decrypt(self.conn.access_token_enc))
+        return BitrixClient(
+            self.conn.domain, decrypt(self.conn.access_token_enc)
+        )
 
     async def refresh_tokens(self) -> dict:
         tokens = await BitrixClient.refresh_tokens(
@@ -32,14 +30,12 @@ class BitrixProvider(CrmProvider):
         text: str,
         message_id: str,
         crm_chat_id: str | None = None,
-        media: list[dict] = [],
+        media: list[dict] | None = None,
     ) -> dict:
         bx = self._client()
         chat_id = f"{self.conn.connector_id}_conv{conversation_id}"
-
         user_id = client_phone.lstrip("+")
-
-        result = await bx.send_message(
+        return await bx.send_message(
             connector_id=self.conn.connector_id,
             line_id=self.conn.crm_line_id,
             user_id=user_id,
@@ -48,15 +44,12 @@ class BitrixProvider(CrmProvider):
             text=text,
             message_id=message_id,
             crm_chat_id=crm_chat_id,
-            media=media,
+            media=media or [],
         )
 
-        log.info(f"\n\n ---- provider.send_message result {result} \n\n")
-
-        return result
-
     async def handle_webhook(self, data: dict) -> dict:
-        msg_data = data.get("data", {}).get("MESSAGES", [{}])[0]
+        messages = (data.get("data") or {}).get("MESSAGES") or [{}]
+        msg_data = messages[0]
         user = msg_data.get("user", {})
         chat = msg_data.get("chat", {})
         message = msg_data.get("message", {})
@@ -67,16 +60,24 @@ class BitrixProvider(CrmProvider):
             "crm_chat_id": chat.get("id", ""),
         }
 
-    async def edit_message(self, message_id: str, text: str, connector_id: str, line_id: str, user_id: str,
-                           chat_id: str) -> dict:
-        log.info("\n\n -*-*-* provider.edit_message start \n\n")
+    async def edit_message(
+            self,
+            message_id: str,
+            text: str,
+            connector_id: str,
+            line_id: str,
+            user_id: str,
+            chat_id: str,
+    ) -> dict:
         bx = self._client()
-        user_id = user_id.lstrip("+")
-        log.info(f"provider.edit_message message_id {message_id} text {text} line_id {line_id}")
-        res = await bx.update_message(connector_id=connector_id, line_id=line_id, user_id=user_id, chat_id=chat_id,
-                                       msg_id=message_id, text=text)
-        log.info(f"provider.edit_message res {res}")
-        return res
+        return await bx.update_message(
+            connector_id=connector_id,
+            line_id=line_id,
+            user_id=user_id.lstrip("+"),
+            chat_id=chat_id,
+            msg_id=message_id,
+            text=text,
+        )
 
     async def delete_message(
             self,
@@ -87,13 +88,10 @@ class BitrixProvider(CrmProvider):
             chat_id: str,
     ) -> dict:
         bx = self._client()
-        user_id = user_id.lstrip("+")
         return await bx.delete_message(
             connector_id=connector_id,
             line_id=line_id,
-            user_id=user_id,
+            user_id=user_id.lstrip("+"),
             message_id=message_id,
             chat_id=chat_id,
         )
-    
-    

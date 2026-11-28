@@ -1,13 +1,16 @@
 """amoCRM provider."""
-import httpx
 import logging
-from infra.crypto import encrypt, decrypt
-from crm.app.services.providers.base import CrmProvider
-from crm.app.services.providers.amocrm.client import AmoCrmClient
-from core.config import settings
 
+import httpx
+
+from app.services.providers.amocrm.client import AmoCrmClient
+from app.services.providers.base import CrmProvider
+from core.config import settings
+from infra.crypto import decrypt, encrypt
 
 log = logging.getLogger("uvicorn.error")
+
+_LOC = "crm/app/services/providers/amocrm/provider.py:AmoCrmProvider"
 
 
 class AmoCrmProvider(CrmProvider):
@@ -39,7 +42,7 @@ class AmoCrmProvider(CrmProvider):
             text: str,
             message_id: str,
             crm_chat_id: str | None = None,
-            media: list[dict] = [],
+            media: list[dict] | None = None,
     ) -> dict:
         client = self._client()
         if not crm_chat_id:
@@ -68,29 +71,33 @@ class AmoCrmProvider(CrmProvider):
             "crm_chat_id": data.get("conversation_id", ""),
         }
 
-    async def get_lead_contact_phone(self, domain: str, access_token: str, lead_id: str) -> str | None:
+    async def get_lead_contact_phone(
+        self, domain: str, access_token: str, lead_id: str
+    ) -> str | None:
         url = f"https://{domain}/api/v4/leads/{lead_id}?with=contacts"
         headers = {"Authorization": f"Bearer {access_token}"}
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.get(url, headers=headers)
-            log.info(f"AmoCrmClient GET lead {lead_id} status={resp.status_code}")
+            log.info("%s.get_lead_contact_phone: lead=%s status=%s",
+                     _LOC, lead_id, resp.status_code)
             if not resp.is_success:
-                log.error(f"AmoCrmClient error {resp.status_code}: {resp.text}")
+                log.error("%s.get_lead_contact_phone: lead=%s status=%s",
+                          _LOC, lead_id, resp.status_code)
                 return None
             data = resp.json()
-    
+
         contacts = data.get("_embedded", {}).get("contacts", [])
         if not contacts:
             return None
         contact_id = contacts[0]["id"]
-    
+
         url2 = f"https://{domain}/api/v4/contacts/{contact_id}"
         async with httpx.AsyncClient(timeout=30) as client:
             resp2 = await client.get(url2, headers=headers)
             if not resp2.is_success:
                 return None
             contact_data = resp2.json()
-    
+
         for field in contact_data.get("custom_fields_values") or []:
             if field.get("field_code") == "PHONE":
                 return field["values"][0]["value"]

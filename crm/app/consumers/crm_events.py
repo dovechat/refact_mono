@@ -16,13 +16,14 @@ from core.crm_contract import (
     CRM_ACTION_EDIT,
     CRM_ACTION_SEND,
     CRM_EVENTS_TOPIC,
-    normalize_crm_send_result,
 )
 from core.database import get_session
 from app.core.uow import CrmUnitOfWork
 from app.services.crm_service import CrmService
 
 log = logging.getLogger(__name__)
+
+_LOC = "crm/app/consumers/crm_events.py"
 
 DLT_TOPIC = "crm_events_dlt"
 MAX_RETRIES = 5
@@ -37,12 +38,13 @@ async def process_event(event: dict) -> None:
         uow = CrmUnitOfWork(db)
         line = await uow.lines.get_by_id(line_id)
         if not line:
-            log.warning(f"crm_events: line not found line_id={line_id}, skip")
+            log.warning("%s.process_event: line not found line_id=%s",
+                        _LOC, line_id)
             return
         service = CrmService(uow)
 
         if action == CRM_ACTION_SEND:
-            result = await service.send_to_crm(
+            _chat_id, crm_message_id = await service.send_to_crm(
                 tenant_id=line.tenant_id,
                 conversation_id=conversation_id,
                 client_phone=event["client_phone"],
@@ -52,14 +54,17 @@ async def process_event(event: dict) -> None:
                 channel_type=event["channel_type"],
                 media=event.get("media") or [],
             )
-            # crm_chat_id в разговор уже записал CrmService; здесь только id сообщения в CRM (Bitrix)
-            _chat_id, crm_message_id = normalize_crm_send_result(result)
+            # crm_chat_id в разговор уже записал CrmService;
+            # здесь только id сообщения в CRM (Bitrix)
             if crm_message_id:
                 message = await uow.msg_repo.get_by_id(int(event["message_id"]))
                 if message:
                     await uow.msg_repo.update(
                         message,
-                        raw_content={"crm_message_id": crm_message_id, "bx_real_id": crm_message_id},
+                        raw_content={
+                            "crm_message_id": crm_message_id,
+                            "bx_real_id": crm_message_id,
+                        },
                     )
 
         elif action == CRM_ACTION_EDIT:
@@ -81,7 +86,7 @@ async def process_event(event: dict) -> None:
             )
 
         else:
-            log.warning(f"crm_events: unknown action {action!r}, skip")
+            log.warning("%s.process_event: unknown action %r", _LOC, action)
 
 
 async def handle_message(consumer, dlt_producer, message) -> None:
@@ -94,7 +99,8 @@ async def handle_message(consumer, dlt_producer, message) -> None:
             return
         except Exception as e:
             last_error = e
-            log.error(f"crm_events failed (attempt {attempt}): {e}", exc_info=True)
+            log.error("%s.handle_message: attempt %s: %s",
+                      _LOC, attempt, e, exc_info=True)
             await asyncio.sleep(1)
     event["_error"] = str(last_error)
     await dlt_producer.send_and_wait(DLT_TOPIC, value=event)
@@ -118,10 +124,11 @@ async def start_consumer(group_id: str = "crm-events-group") -> None:
         try:
             await consumer.start()
             await dlt_producer.start()
-            log.info("crm_events consumer started")
+            log.info("%s.start_consumer: started", _LOC)
             break
         except Exception as e:
-            log.error(f"Failed to connect to Kafka, retrying in 5s: {e}")
+            log.error("%s.start_consumer: kafka connect, retry in 5s: %s",
+                      _LOC, e)
             await asyncio.sleep(5)
     try:
         async for message in consumer:

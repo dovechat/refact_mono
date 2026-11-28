@@ -18,6 +18,9 @@ from app.schemas.crm_schemas import (
 )
 from app.services.crm_service import CrmService
 from core.config import settings
+from core.dependencies import get_verified_user
+from schemas.auth_schemas import UserContext
+
 
 log = logging.getLogger("uvicorn.error")
 
@@ -135,8 +138,11 @@ async def amo_auth_url():
 @install_router.post("/amo/save-tokens")
 async def amo_save_tokens(
     body: AmoSaveTokensRequest,
+    user: UserContext = Depends(get_verified_user),
     crm_service: CrmService = Depends(get_crm_service),
 ):
+    if user.tenant_id is None or body.tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="forbidden")
     _checked_amo_domain(body.domain)
     return await crm_service.save_amo_tokens(body)
 
