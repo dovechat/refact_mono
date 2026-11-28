@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 from core.config import settings
-from core.database import AsyncSessionLocal
+from core.database import get_session
 from repo.line_repo import LineRepository, ChannelAccountRepository
 from repo.instance_repo import InstanceRepository
 from repo.conversation_repo import ConversationRepository
@@ -29,55 +29,50 @@ DEFAULT_ARGS = {
 
 
 async def _expire_channels(now: datetime) -> None:
-    async with AsyncSessionLocal() as session:
-        try:
-            service = LineService(
-                line_repo=LineRepository(session),
-                channel_account_repo=ChannelAccountRepository(session),
+    async with get_session() as session:
+        service = LineService(
+            line_repo=LineRepository(session),
+            channel_account_repo=ChannelAccountRepository(session),
+        )
+        notification_service = NotificationService(
+            settings_repo=NotificationSettingsRepository(session),
+            log_repo=NotificationLogRepository(session),
+        )
+        cleanup_service = CleanupService(
+            conversation_repo=ConversationRepository(session),
+            message_repo=MessageRepository(session),
+            channel_account_repo=ChannelAccountRepository(session),
+            instance_repo=InstanceRepository(session),
+        )
+
+        results = await service.expire_channels(now)
+
+        for item in results["expired_channels"]:
+            channel = item["channel"]
+            line = item["line"]
+
+            await notification_service.notify_line_expired(
+                tenant_id=line.tenant_id,
+                line_name=line.name,
+                expires_at=channel.expires_at,
+                channel_type=channel.channel_type.value,
             )
-            notification_service = NotificationService(
-                settings_repo=NotificationSettingsRepository(session),
-                log_repo=NotificationLogRepository(session),
-            )
-            cleanup_service = CleanupService(
-                conversation_repo=ConversationRepository(session),
-                message_repo=MessageRepository(session),
-                channel_account_repo=ChannelAccountRepository(session),
-                instance_repo=InstanceRepository(session),
-            )
 
-            results = await service.expire_channels(now)
+            if channel.channel_type.value == "telegram_user":
+                try:
+                    async with httpx.AsyncClient() as client:
+                        await client.post(
+                            f"http://tg-connector:8000/channels/{line.id}/stop",
+                            headers={"X-Internal-Token": settings.internal_api_token},
+                        )
+                except Exception as e:
+                    log.error(f"expire_channels: tg-connector stop failed line={line.id}: {e}")
 
-            for item in results["expired_channels"]:
-                channel = item["channel"]
-                line = item["line"]
+            if item["line_expired"]:
+                for ch in item["all_channels"]:
+                    await cleanup_service.cleanup_line(line.id, channel_type=ch.channel_type.value)
 
-                await notification_service.notify_line_expired(
-                    tenant_id=line.tenant_id,
-                    line_name=line.name,
-                    expires_at=channel.expires_at,
-                    channel_type=channel.channel_type.value,
-                )
-
-                if channel.channel_type.value == "telegram_user":
-                    try:
-                        async with httpx.AsyncClient() as client:
-                            await client.post(
-                                f"http://tg-connector:8000/channels/{line.id}/stop",
-                                headers={"X-Internal-Token": settings.internal_api_token},
-                            )
-                    except Exception as e:
-                        log.error(f"expire_channels: tg-connector stop failed line={line.id}: {e}")
-
-                if item["line_expired"]:
-                    for ch in item["all_channels"]:
-                        await cleanup_service.cleanup_line(line.id, channel_type=ch.channel_type.value)
-
-            await session.commit()
-            log.info(f"Expire results at {now}: {results}")
-        except Exception:
-            await session.rollback()
-            raise
+        log.info(f"Expire results at {now}: {results}")
 
 
 def expire_channels_task(**context):

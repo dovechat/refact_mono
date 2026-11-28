@@ -8,7 +8,7 @@ from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 
 from core.config import settings
-from core.database import AsyncSessionLocal
+from core.database import get_session
 from infra.crypto import decrypt, encrypt
 
 log = logging.getLogger("airflow.task")
@@ -31,7 +31,7 @@ async def _refresh_amo_tokens() -> None:
     from crm.app.services.providers.amocrm.client import AmoCrmClient
     from models.crm import CrmAccount
 
-    async with AsyncSessionLocal() as session:
+    async with get_session() as session:
         try:
             result = await session.execute(
                 select(CrmAccount).where(
@@ -56,11 +56,6 @@ async def _refresh_amo_tokens() -> None:
                     log.info(f"amo_token_refresh: refreshed domain={conn.domain}")
                 except Exception as e:
                     log.error(f"amo_token_refresh: failed domain={conn.domain} error={e}")
-
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
 
 
 def refresh_amo_tokens_task(**context):

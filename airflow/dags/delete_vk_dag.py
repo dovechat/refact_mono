@@ -8,7 +8,7 @@ import redis
 from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
-from core.database import AsyncSessionLocal
+from core.database import get_session
 from infra.crypto import decrypt
 from repo.line_repo import ChannelAccountRepository, LineRepository
 from repo.conversation_repo import ConversationRepository
@@ -64,78 +64,72 @@ async def _sync_vk_deletes_once() -> None:
         from crm.app.services.crm_service import CrmService
 
     r = redis.Redis(host="redis", port=6379, db=0)
-    async with AsyncSessionLocal() as session:
-        try:
-            channel_repo = ChannelAccountRepository(session)
-            line_repo = LineRepository(session)
-            conv_repo = ConversationRepository(session)
-            msg_repo = MessageRepository(session)
+    async with get_session() as session:
+        channel_repo = ChannelAccountRepository(session)
+        line_repo = LineRepository(session)
+        conv_repo = ConversationRepository(session)
+        msg_repo = MessageRepository(session)
 
-            vk_accounts = await channel_repo.get_multi(filters={"channel_type": "vk"})
+        vk_accounts = await channel_repo.get_multi(filters={"channel_type": "vk"})
 
-            for account in vk_accounts:
-                if not account.credentials_encrypted: 
+        for account in vk_accounts:
+            if not account.credentials_encrypted: 
+                continue
+            creds = json.loads(decrypt(account.credentials_encrypted["encrypted_data"]))
+            access_token = creds.get("access_token")
+            line = await line_repo.get_by_id(account.line_id)
+            tenant_id = line.tenant_id
+            if not access_token:
+                continue
+
+            conversations = await conv_repo.get_multi(
+                filters={"line_id": account.line_id, "channel_type": "vk"}
+            )
+
+            for conv in conversations:
+                peer_id = conv.client_phone
+                if not peer_id:
                     continue
-                creds = json.loads(decrypt(account.credentials_encrypted["encrypted_data"]))
-                access_token = creds.get("access_token")
-                line = await line_repo.get_by_id(account.line_id)
-                tenant_id = line.tenant_id
-                if not access_token:
-                    continue
 
-                conversations = await conv_repo.get_multi(
-                    filters={"line_id": account.line_id, "channel_type": "vk"}
+                msgs_from_vk = await _get_recent_conversation_message_ids(access_token, peer_id)
+
+                messages = await msg_repo.get_multi(
+                    filters={"conversation_id": conv.id, "direction": "inbound"},
+                    order_by=[("created_at", "desc")],
+                    limit=20,
                 )
 
-                for conv in conversations:
-                    peer_id = conv.client_phone
-                    if not peer_id:
+                for message in messages:
+                    if not message.channel_msg_id:
+                        continue
+                    if message.channel_msg_id in msgs_from_vk:
                         continue
 
-                    msgs_from_vk = await _get_recent_conversation_message_ids(access_token, peer_id)
+                    if CRM_ENABLED:
+                        try:
+                            crm_uow = CrmUnitOfWork(session)
+                            crm_service = CrmService(crm_uow)
+                            await crm_service.delete_from_crm(
+                                tenant_id=tenant_id,
+                                conversation_id=conv.id,
+                                client_phone=conv.client_phone,
+                                message_id=str(message.id),
+                                channel_type="vk",
+                            )
+                            log.info(
+                                f"vk_delete_sync: deleted message.id={message.id} "
+                                f"channel_msg_id={message.channel_msg_id} conv={conv.id}"
+                            )
+                        except Exception as e:
+                            log.error(
+                                f"vk_delete_sync: delete_from_crm failed "
+                                f"message.id={message.id}: {e}"
+                            )
 
-                    messages = await msg_repo.get_multi(
-                        filters={"conversation_id": conv.id, "direction": "inbound"},
-                        order_by=[("created_at", "desc")],
-                        limit=20,
+                    r.publish(
+                        f"ws:message_update:{conv.id}",
+                        json.dumps({"type": "delete", "message_id": str(message.id)})
                     )
-
-                    for message in messages:
-                        if not message.channel_msg_id:
-                            continue
-                        if message.channel_msg_id in msgs_from_vk:
-                            continue
-
-                        if CRM_ENABLED:
-                            try:
-                                crm_uow = CrmUnitOfWork(session)
-                                crm_service = CrmService(crm_uow)
-                                await crm_service.delete_from_crm(
-                                    tenant_id=tenant_id,
-                                    conversation_id=conv.id,
-                                    client_phone=conv.client_phone,
-                                    message_id=str(message.id),
-                                    channel_type="vk",
-                                )
-                                log.info(
-                                    f"vk_delete_sync: deleted message.id={message.id} "
-                                    f"channel_msg_id={message.channel_msg_id} conv={conv.id}"
-                                )
-                            except Exception as e:
-                                log.error(
-                                    f"vk_delete_sync: delete_from_crm failed "
-                                    f"message.id={message.id}: {e}"
-                                )
-
-                        r.publish(
-                            f"ws:message_update:{conv.id}",
-                            json.dumps({"type": "delete", "message_id": str(message.id)})
-                        )
-
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
 
 
 async def _run_loop() -> None:

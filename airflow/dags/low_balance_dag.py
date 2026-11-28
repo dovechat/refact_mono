@@ -18,7 +18,7 @@ def _parse_warn_days() -> list[int]:
 
 def check_low_balance(**context):
     async def _run():
-        from core.database import AsyncSessionLocal
+        from core.database import get_session
         from repo.billing_repo import (
             BalanceRepository,
             BalanceLedgerRepository,
@@ -35,7 +35,7 @@ def check_low_balance(**context):
         # warn_days = _parse_warn_days()
         warn_days = settings.low_balance_warn_days
 
-        async with AsyncSessionLocal() as session:
+        async with get_session() as session:
             billing_service = BillingService(
                 line_repo=LineRepository(session),
                 balance_repo=BalanceRepository(session),
