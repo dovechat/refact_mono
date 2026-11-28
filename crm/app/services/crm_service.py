@@ -4,10 +4,13 @@ Provider-specific HTTP details live in app.services.providers. This
 module orchestrates repositories, token refresh and calls to the chat,
 account and tg-connector services.
 """
+import asyncio
 import hmac
+import ipaddress
 import json
 import logging
 import re
+import socket
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -80,9 +83,12 @@ _EMBED_TOKEN_TTL = 8 * 3600
 _EMBED_TOKEN_SUB = "970fb0f9-fbb4-46b3-8153-0c59f7ac883f"
 
 # Поле сделки, куда робот пишет результат проверки аккаунта.
-DEAL_STATUS_FIELD = "UF_CRM_DCHAT_WA_TG_STATUS"
-# Пользовательское поле конкретного портала; вынести в настройки.
-LEGACY_STATUS_FIELD = "UF_CRM_1781704941990"
+# Имя совпадает с полем, которое создаёт WA_TG_STATUS_FIELD при установке.
+DEAL_STATUS_FIELD = "UF_CRM_DOVECHAT_WA_TG_STATUS"
+# Облачные порталы Bitrix24: <имя>.bitrix24.<зона>.
+_BITRIX_DOMAIN_RE = re.compile(
+    r"^[a-z0-9-]+\.bitrix24\.[a-z]{2,3}(?:\.[a-z]{2,3})?$"
+)
 INSTALL_PAGE_PATH = "/crm/api/v1/install/bitrix"
 INSTALL_FINISH_URL = "/crm/html/install_finish.html"
 ROBOT_HANDLER_PATH = "/crm/api/v1/robots"
@@ -117,6 +123,19 @@ WA_TG_STATUS_FIELD = {
     "LIST_COLUMN_LABEL": "DoveChat: статус",
     "MANDATORY": "N",
 }
+
+
+async def _assert_public_host(url: str) -> None:
+    """Бросает ValueError, если хост ссылки не публичный (защита от SSRF)."""
+    host = urlparse(url).hostname
+    if not host:
+        raise ValueError("file_url has no host")
+    infos = await asyncio.get_running_loop().getaddrinfo(
+        host, None, type=socket.SOCK_STREAM
+    )
+    for info in infos:
+        if not ipaddress.ip_address(info[4][0]).is_global:
+            raise ValueError("file_url must point to a public host")
 
 
 def _prop(
@@ -507,6 +526,22 @@ class CrmService:
         received = data.get("auth[application_token]") or ""
         return hmac.compare_digest(expected, received)
 
+    @staticmethod
+    async def _bitrix_token_is_valid(domain: str, access_token: str) -> bool:
+        """Проверяет вызовом API портала, что access_token настоящий."""
+        if not _BITRIX_DOMAIN_RE.match((domain or "").lower()):
+            log.warning("%s._bitrix_token_is_valid: bad domain", _LOC)
+            return False
+        if not access_token:
+            return False
+        bx = BitrixClient(domain=domain, access_token=access_token)
+        try:
+            result = await bx.call("app.info", {})
+        except Exception as e:
+            log.warning("%s._bitrix_token_is_valid: %s", _LOC, e)
+            return False
+        return "result" in result
+
     async def handle_bitrix_incoming(self, data: dict) -> None:
         """Обрабатывает вебхук Bitrix: ADD, UPDATE, DELETE сообщений."""
         member_id = data.get("auth[member_id]")
@@ -720,6 +755,10 @@ class CrmService:
             log.warning("%s.save_install_tokens: missing auth fields",
                         _LOC)
             return None
+        if not await self._bitrix_token_is_valid(domain, access_token):
+            log.warning("%s.save_install_tokens: invalid access token",
+                        _LOC)
+            return None
 
         fields = {
             "member_id": member_id,
@@ -730,6 +769,9 @@ class CrmService:
         rows = await self._uow.crm_accounts.get_multi(
             filters={"domain": domain, "crm_type": "bitrix24"}, limit=1
         )
+        if rows and rows[0].member_id and rows[0].member_id != member_id:
+            log.warning("%s.save_install_tokens: member_id mismatch", _LOC)
+            return None
         if rows:
             await self._uow.crm_accounts.update(rows[0], **fields)
         else:
@@ -887,6 +929,11 @@ class CrmService:
             access_token = refreshed["access_token"]
             refresh_token = refreshed["refresh_token"]
 
+        if not await self._bitrix_token_is_valid(domain, access_token):
+            return {"error": "Токен Bitrix недействителен"}
+        if account and account.member_id and account.member_id != member_id:
+            return {"error": "Портал Bitrix не совпадает с сохранённым"}
+
         account_fields = {
             "tenant_id": line.tenant_id,
             "access_token_enc": encrypt(access_token),
@@ -947,9 +994,13 @@ class CrmService:
             )
         return {"line_name": line.name}
 
-    async def get_lines_for_member(self, member_id: str) -> dict:
+    async def get_lines_for_member(
+        self, member_id: str, auth_id: str
+    ) -> dict:
         conn = await self._uow.crm_accounts.get_by_member_id(member_id)
         if not conn:
+            return {"lines": []}
+        if not await self._bitrix_token_is_valid(conn.domain, auth_id):
             return {"lines": []}
         line_conns = await self._uow.crm_line_connections.get_by_account(
             conn.id
@@ -986,11 +1037,14 @@ class CrmService:
         line_id: uuid.UUID,
         channel_account_id: uuid.UUID | None,
         text: str,
+        auth_id: str,
     ) -> dict:
         """Исходящее сообщение контакту Bitrix, начатое из CRM."""
         conn = await self._uow.crm_accounts.get_by_member_id(member_id)
         if not conn:
             return {"error": "Подключение не найдено"}
+        if not await self._bitrix_token_is_valid(conn.domain, auth_id):
+            return {"error": "Нет доступа"}
         line_conns = await self._uow.crm_line_connections.get_multi(
             filters={
                 "crm_account_id": conn.id,
@@ -1117,6 +1171,7 @@ class CrmService:
         """Скачивает файл по https-ссылке и кладёт его в хранилище."""
         if urlparse(url).scheme != "https":
             raise ValueError("file_url must use https")
+        await _assert_public_host(url)
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.get(url)
             resp.raise_for_status()
@@ -1324,7 +1379,7 @@ class CrmService:
         try:
             await bx.call(
                 "crm.deal.update",
-                {"id": deal_id, "fields": {LEGACY_STATUS_FIELD: status_text}},
+                {"id": deal_id, "fields": {DEAL_STATUS_FIELD: status_text}},
                 use_json=True,
             )
         except Exception as e:

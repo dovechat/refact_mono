@@ -1,11 +1,17 @@
 """Bitrix24 REST API client."""
-import uuid
-import httpx
 import logging
+import uuid
 from datetime import datetime, timezone
+
+import httpx
+
 from core.config import settings
+from services.storage_service import StorageService
 
 log = logging.getLogger("uvicorn.error")
+
+_ICON_SVG = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>"
+
 
 class BitrixClient:
     def __init__(self, domain: str, access_token: str):
@@ -13,16 +19,16 @@ class BitrixClient:
         self.access_token = access_token
 
     async def call(self, method: str, params: dict, use_json: bool = False) -> dict:
-        log.info("\n\n -*-*-* client.call start \n\n")
         url = f"https://{self.domain}/rest/{method}.json?auth={self.access_token}"
-        log.info(f"\n\n -*-*-* client.call url {url} params {params}\n\n")
         async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(url, json=params if use_json else None, data=None if use_json else params)
-            log.info(f"======== REQ HEADERS {dict(resp.request.headers)} REQ BODY {resp.request.content}")
+            resp = await client.post(
+                url,
+                json=params if use_json else None,
+                data=None if use_json else params,
+            )
             if not resp.is_success:
-                log.error(f"Bitrix API error {resp.status_code}: {resp.text}")
+                log.error(f"Bitrix API error {resp.status_code} method={method}")
             resp.raise_for_status()
-            log.info(f"\n\n -*-*-* client.call end resp {resp} \n\n")
             return resp.json()
 
     @classmethod
@@ -41,10 +47,9 @@ class BitrixClient:
                 "refresh_token": refresh_token,
             })
             resp.raise_for_status()
-            log.error(f"handle_robot token refresh failed body={resp.text}")
             data = resp.json()
         if not data.get("access_token"):
-            raise ValueError(f"Token refresh failed: {data}")
+            raise ValueError("Token refresh failed: no access_token")
         return data
 
     async def get_real_message_id(self, chat_id: str) -> str | None:
@@ -75,18 +80,14 @@ class BitrixClient:
             chat_id: str,
             text: str,
             message_id: str | None = None,
-            media: list[dict] = [],
-            deal_id: int | None = None,
+            media: list[dict] | None = None,
             crm_chat_id: str | None = None,
     ) -> dict:
         msg_id = message_id or str(uuid.uuid4())
-        log.warning(f"SEND_MESSAGE CALLED msg_id={msg_id} text={text}")
-        log.warning(
-            f"SEND_MESSAGE ENTER msg_id={msg_id} crm_chat_id={crm_chat_id} deal_id={deal_id}"
-        )
         log.info(
-            f"imconnector.send.messages user_id={user_id} chat_id={chat_id} connector={connector_id} line={line_id}")
-        log.warning(f"send_message connector={connector_id} line={line_id} token={self.access_token}")
+            f"send_message msg_id={msg_id} crm_chat_id={crm_chat_id} "
+            f"connector={connector_id} line={line_id}"
+        )
 
         msg = {
             "id": msg_id,
@@ -94,7 +95,6 @@ class BitrixClient:
             "text": text or " ",
         }
         if media:
-            from services.storage_service import StorageService
             storage = StorageService()
             msg["files"] = [
                 {
@@ -105,7 +105,7 @@ class BitrixClient:
             ]
 
         contact_id = await self.find_contact_by_phone(user_id)
-        deal_id = await self.find_open_deal(contact_id)
+        deal_id = await self.find_open_deal(contact_id) if contact_id else None
 
         params = {
             "CONNECTOR": connector_id,
@@ -144,7 +144,6 @@ class BitrixClient:
                     params,
                     use_json=True,
                 )
-                log.warning(f"IMCONNECTOR RESULT {result}")
 
                 im = result.get("result", {})
                 if isinstance(im, dict) and im.get("chat_id") and im.get("message_id"):
@@ -158,59 +157,12 @@ class BitrixClient:
                     })
                 return result
 
-        log.info(f"send_message params: {params}")
+        result = await self.call(
+            "imconnector.send.messages",
+            params,
+            use_json=True,
+        )
 
-        if deal_id:
-            chat = await self.call(
-                "imopenlines.crm.chat.get",
-                {
-                    "CRM_ENTITY_TYPE": "deal",
-                    "CRM_ENTITY": deal_id,
-                }
-            )
-
-            current_user = await self.call("user.current", {})
-            operator_id = current_user.get("result", {}).get("ID")
-
-            log.info(f"\n\n chat_get result: {chat} \n\n")
-            if chat.get("result") and chat["result"][0].get("CONNECTOR_ID") == connector_id:
-                bitrix_chat_id = chat["result"][0]["CHAT_ID"]
-
-                result = await self.call(
-                    "imconnector.send.messages",
-                    params,
-                    use_json=True,
-                )
-
-            else:
-                log.info(f"bitrix crm chat lookup result={chat}")
-                result = await self.call(
-                    "imconnector.send.messages",
-                    params,
-                    use_json=True,
-                )
-
-                session = (
-                    result
-                    .get("result", {})
-                    .get("DATA", {})
-                    .get("RESULT", [{}])[0]
-                    .get("session", {})
-                )
-
-                bitrix_chat_id = session.get("CHAT_ID")
-
-                log.info(
-                    f"new bitrix chat={bitrix_chat_id} for deal={deal_id}"
-                )
-        else:
-            result = await self.call(
-                "imconnector.send.messages",
-                params,
-                use_json=True,
-            )
-
-        log.info(f"send_message result: {result}")
         im = result.get("result", {})
         if isinstance(im, dict) and im.get("chat_id") and im.get("message_id"):
             await self.call("imconnector.send.status.delivery", {
@@ -223,8 +175,15 @@ class BitrixClient:
             })
         return result
 
-    async def update_message(self, connector_id: str, line_id: str, user_id: str, chat_id: str, msg_id: str,
-                             text: str) -> dict:
+    async def update_message(
+            self,
+            connector_id: str,
+            line_id: str,
+            user_id: str,
+            chat_id: str,
+            msg_id: str,
+            text: str,
+    ) -> dict:
         params = {
             "CONNECTOR": connector_id,
             "LINE": line_id,
@@ -234,7 +193,6 @@ class BitrixClient:
             "MESSAGES[0][chat][id]": chat_id,
         }
         return await self.call("imconnector.update.messages", params, use_json=False)
-
 
     async def find_contact_by_phone(self, phone: str) -> str | None:
         result = await self.call("crm.contact.list", {
@@ -253,7 +211,13 @@ class BitrixClient:
         items = result.get("result", [])
         return str(items[0]["ID"]) if items else None
 
-    async def attach_deal_to_chat(self, session_id: str, line_id: str, connector_id: str, deal_id: str) -> dict:
+    async def attach_deal_to_chat(
+            self,
+            session_id: str,
+            line_id: str,
+            connector_id: str,
+            deal_id: str,
+    ) -> dict:
         return await self.call("imopenlines.crm.lead.create", {
             "CHAT_ID": session_id,
             "CRM_ENTITY_TYPE": "deal",
@@ -264,7 +228,6 @@ class BitrixClient:
         result = await self.call("crm.contact.get", {"ID": contact_id})
         phones = result.get("result", {}).get("PHONE", [])
         return phones[0].get("VALUE") if phones else None
-
 
     async def send_status_delivery(
         self,
@@ -296,9 +259,9 @@ class BitrixClient:
             "ID": connector_id,
             "NAME": name,
             "CAN_FIRST_WRITE": "Y",
-            "ICON[DATA_IMAGE]": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>",
+            "ICON[DATA_IMAGE]": _ICON_SVG,
             "ICON[COLOR]": "#4f46e5",
-            "ICON_DISABLED[DATA_IMAGE]": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>",
+            "ICON_DISABLED[DATA_IMAGE]": _ICON_SVG,
             "ICON_DISABLED[COLOR]": "#99adb3",
             "PLACEMENT_HANDLER": f"{settings.host_url}/crm/api/v1/install/bitrix",
         })
@@ -326,7 +289,7 @@ class BitrixClient:
             message_id: str,
             chat_id: str,
     ) -> dict:
-        res = await self.call(
+        return await self.call(
             "imconnector.delete.messages",
             {
                 "CONNECTOR": connector_id,
@@ -341,7 +304,10 @@ class BitrixClient:
             },
             use_json=True,
         )
-        log.info(f"\n\n BitrixClient delete_message res {res} \n\n")
 
     async def delete_message_im(self, message_id: str) -> dict:
-        return await self.call("im.message.delete", {"MESSAGE_ID": message_id}, use_json=True)
+        return await self.call(
+            "im.message.delete",
+            {"MESSAGE_ID": message_id},
+            use_json=True,
+        )

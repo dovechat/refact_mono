@@ -1,7 +1,7 @@
 """Исходящие сообщения, начатые из карточки контакта в CRM."""
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from fastapi.responses import FileResponse
 
 from app.core.dependencies import get_crm_service
@@ -16,14 +16,16 @@ outgoing_router = APIRouter(prefix="/outgoing", tags=["outgoing"])
 @outgoing_router.get("/lines")
 async def get_lines_for_member(
     member_id: str,
+    x_auth_id: str = Header(default="", alias="X-Auth-Id"),
     crm_service: CrmService = Depends(get_crm_service),
 ):
-    return await crm_service.get_lines_for_member(member_id)
+    return await crm_service.get_lines_for_member(member_id, x_auth_id)
 
 
 @outgoing_router.post("/start")
 async def start_outgoing(
     body: StartOutgoingRequest,
+    x_auth_id: str = Header(default="", alias="X-Auth-Id"),
     crm_service: CrmService = Depends(get_crm_service),
 ):
     return await crm_service.start_outgoing(
@@ -32,6 +34,7 @@ async def start_outgoing(
         line_id=body.line_id,
         channel_account_id=body.channel_account_id,
         text=body.text,
+        auth_id=x_auth_id,
     )
 
 

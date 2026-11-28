@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "chat"
+name = "crm"
 version = "0.1.0"
 description = "dchat"
 authors = ["Your Name <your.email@example.com>"]
@@ -79,5 +79,4 @@ lint.ignore = [
 
 # Форматтер
 format.indent-style = "space"
-format.indent-width = 4
 format.quote-style = "double"

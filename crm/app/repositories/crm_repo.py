@@ -1,8 +1,10 @@
 """CRM repositories."""
 import uuid
+
 from sqlalchemy import select
+
+from models.crm import CrmAccount, CrmDialogLink, CrmLineConnection
 from repo.base import BaseRepository
-from models.crm import CrmAccount, CrmLineConnection, CrmDialogLink
 
 
 class CrmAccountRepository(BaseRepository[CrmAccount]):
@@ -18,7 +20,9 @@ class CrmAccountRepository(BaseRepository[CrmAccount]):
         )
         return rows[0] if rows else None
 
-    async def get_by_member_and_connector(self, member_id: str, connector_id: str) -> CrmLineConnection | None:
+    async def get_line_connection_by_member_and_connector(
+        self, member_id: str, connector_id: str
+    ) -> CrmLineConnection | None:
         stmt = (
             select(CrmLineConnection)
             .join(CrmAccount, CrmLineConnection.crm_account_id == CrmAccount.id)
@@ -38,7 +42,9 @@ class CrmAccountRepository(BaseRepository[CrmAccount]):
         )
         return rows[0] if rows else None
 
-    async def get_by_line_and_connector(self, line_id: uuid.UUID, connector_id: str) -> CrmAccount | None:
+    async def get_by_line_and_connector(
+        self, line_id: uuid.UUID, connector_id: str
+    ) -> CrmAccount | None:
         stmt = (
             select(CrmAccount)
             .join(CrmLineConnection, CrmLineConnection.crm_account_id == CrmAccount.id)
@@ -52,7 +58,9 @@ class CrmAccountRepository(BaseRepository[CrmAccount]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_tenant_and_channel(self, tenant_id: uuid.UUID, channel_type: str) -> CrmAccount | None:
+    async def get_by_tenant_and_channel(
+        self, tenant_id: uuid.UUID, channel_type: str
+    ) -> CrmAccount | None:
         stmt = (
             select(CrmAccount, CrmLineConnection)
             .join(CrmLineConnection, CrmLineConnection.crm_account_id == CrmAccount.id)
@@ -121,9 +129,6 @@ class CrmAccountRepository(BaseRepository[CrmAccount]):
             limit=1,
         )
         return rows[0] if rows else None
-
-
-
 
 
 class CrmDialogLinkRepository(BaseRepository[CrmDialogLink]):

@@ -9,8 +9,6 @@ from email.utils import formatdate
 
 import httpx
 
-from core.config import settings
-
 log = logging.getLogger("uvicorn.error")
 
 AMOJO_URL = "https://amojo.amocrm.ru"
@@ -26,7 +24,7 @@ class AmoCrmClient:
 
     def _sign(self, body: bytes) -> tuple[str, str, str]:
         date = formatdate(usegmt=True)
-        md5 = hashlib.md5(body).hexdigest()
+        md5 = hashlib.md5(body, usedforsecurity=False).hexdigest()
         sig = hmac.new(
             self.channel_secret.encode(),
             body,
@@ -50,7 +48,7 @@ class AmoCrmClient:
             resp = await client.post(url, content=body, headers=self._headers(body))
             log.info(f"AmoCrmClient POST {path} status={resp.status_code}")
             if not resp.is_success:
-                log.error(f"AmoCrmClient error {resp.status_code}: {resp.text}")
+                log.error(f"AmoCrmClient error {resp.status_code} path={path}")
             resp.raise_for_status()
             return resp.json() if resp.text else {}
 
@@ -61,30 +59,6 @@ class AmoCrmClient:
             payload,
         )
         log.info(f"AmoCrmClient connect_account account_id={self.account_id}")
-        return result
-
-    async def create_chat(
-            self,
-            conversation_id: str,
-            client_id: str,
-            client_name: str,
-            client_phone: str | None = None,
-    ) -> dict:
-        payload = {
-            "conversation_id": conversation_id,
-            "user": {
-                "id": client_id,
-                "name": client_name or "Клиент",
-                "profile": {"phone": client_phone} if client_phone else {},
-            },
-        }
-        result = await self._post(
-            f"/v2/origin/custom/{self.scope_id}/chats",
-            payload,
-        )
-        log.info(
-            f"AmoCrmClient create_chat conv={conversation_id}"
-        )
         return result
 
     async def disconnect_account(self) -> dict:
@@ -152,7 +126,6 @@ class AmoCrmClient:
             body.strip(),
             hashlib.sha1,
         ).hexdigest()
-        log.info(f"/n/n verify_webhook expected={expected} got={signature.lower()} /n/n")
         return hmac.compare_digest(expected, signature.lower())
 
     @classmethod
@@ -179,7 +152,7 @@ class AmoCrmClient:
             resp.raise_for_status()
             data = resp.json()
         if not data.get("access_token"):
-            raise ValueError(f"Token refresh failed: {data}")
+            raise ValueError("Token refresh failed: no access_token")
         return data
 
     async def create_chat(
@@ -202,5 +175,3 @@ class AmoCrmClient:
         )
         log.info(f"AmoCrmClient create_chat conv={conversation_id}")
         return result
-
-

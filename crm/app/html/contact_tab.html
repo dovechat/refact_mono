@@ -51,7 +51,7 @@ BX24.init(function() {
   memberId = auth.member_id || '';
   contactId = info.options && info.options.ID || '';
 
-  fetch('/crm/api/v1/outgoing/lines?member_id=' + encodeURIComponent(memberId))
+  fetch('/crm/api/v1/outgoing/lines?member_id=' + encodeURIComponent(memberId), { headers: { 'X-Auth-Id': auth.access_token } })
     .then(function(r) { return r.json(); })
     .then(function(data) {
       linesData = data.lines || [];
@@ -113,7 +113,7 @@ async function doSend() {
   try {
     var resp = await fetch('/crm/api/v1/outgoing/start', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Auth-Id': BX24.getAuth().access_token },
       body: JSON.stringify({
         member_id: memberId,
         contact_id: contactId,
