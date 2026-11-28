@@ -4,7 +4,6 @@ RUN find /etc/apt -name "*.list" -o -name "*.sources" | xargs sed -i 's|deb.debi
 RUN apt-get update && apt-get install -y graphviz  postgresql-client
 
 WORKDIR /mono
-COPY .env ./
 COPY airflow airflow/
 COPY core core/
 COPY models models/
