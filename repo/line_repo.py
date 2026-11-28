@@ -1,15 +1,12 @@
-import json
 import uuid
 from datetime import datetime
-from sqlalchemy import select, distinct, func
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from models.lines import ChannelAccount, Line, LineStatus
-from models.tenants import Tenant
 from repo.base import BaseRepository
 from schemas.line_schemas import ChannelType
-import logging
-
-log = logging.getLogger("uvicorn.error")
 
 
 class LineRepository(BaseRepository[Line]):
@@ -36,25 +33,17 @@ class LineRepository(BaseRepository[Line]):
     ) -> Line | None:
         return await self.get_by_id(line_id, tenant_id=tenant_id)
 
-    async def get_lines_to_expire(self, now: datetime) -> list[Line]:
+    async def get_active_lines(self) -> list[Line]:
         result = await self.session.execute(
-            select(Line)
-            .where(Line.expires_at <= now)
-            .where(Line.status == LineStatus.active)
-            .where(Line.expires_at.is_not(None))
+            select(Line).where(
+                Line.status.in_([LineStatus.active, LineStatus.expired])
+            )
         )
         return list(result.scalars().all())
 
-    async def get_active_lines(self) -> list[Line]:
-        return await self.get_multi(
-            filters={"status": [LineStatus.active, LineStatus.expired]},
-            limit=10000,
-        )
-
-    async def get_lines_with_channels_by_tenant(self, tenant_id: uuid.UUID):
-        return await self.get_multi(0, 20, {"tenant_id": tenant_id}, ChannelAccount)
-
-    async def update_connection_state(self, line_id: uuid.UUID, state: dict) -> None:
+    async def update_connection_state(
+        self, line_id: uuid.UUID, state: dict
+    ) -> None:
         line = await self.get_by_id(line_id)
         if line:
             await self.update(line, connection_state=state)
@@ -92,9 +81,6 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
             bot_token: str | None = None,
             state_json: dict | None = None
     ) -> ChannelAccount:
-
-        log.info(f"credentials_encrypted {type(credentials_encrypted)} {credentials_encrypted}")
-
         return await self.create(
             line_id=line_id,
             channel_type=channel_type,
@@ -153,7 +139,6 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
             )
 
     async def get_expired(self, now: datetime) -> list:
-        from sqlalchemy import select
         result = await self.session.execute(
             select(ChannelAccount).where(
                 ChannelAccount.expires_at.is_not(None),
@@ -162,8 +147,9 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
         )
         return result.scalars().all()
 
-    async def get_one_per_channel_type(self, channel_type: str | None = None):
-        from sqlalchemy import select
+    async def get_one_per_channel_type(
+        self, channel_type: str | None = None
+    ):
         from models.messages import Conversation
 
         query = (
@@ -180,15 +166,3 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
 
         result = await self.session.execute(query)
         return result.scalars().all()
-
-
-from models.lines import Instance
-
-class InstanceRepository(BaseRepository[Instance]):
-    def __init__(self, session: AsyncSession) -> None:
-        super().__init__(Instance, session)
-
-    async def get_by_line(self, line_id: uuid.UUID) -> Instance | None:
-        query = select(Instance).where(Instance.allocated_to_line_id == line_id)
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()

@@ -1,18 +1,29 @@
-"""Billing DAG — daily charge for active lines."""
+"""Billing DAG: daily charge for active channels."""
 import asyncio
-from datetime import datetime, timedelta
+import logging
+from datetime import datetime, timedelta, timezone
+
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
+
 from core.database import get_session
-from repo.billing_repo import BalanceRepository, BalanceLedgerRepository, TariffRepository
-from repo.line_repo import LineRepository, ChannelAccountRepository
-from notification.notification_repo import NotificationSettingsRepository, NotificationLogRepository
-from services.billing_service import BillingService
-from notification.notification_service import NotificationService
-from models.tenants import Tenant  # noqa: F401
 from models.notifications import NotificationSettings  # noqa: F401
-import logging
+from models.tenants import Tenant  # noqa: F401
+from notification.notification_repo import (
+    NotificationLogRepository,
+    NotificationSettingsRepository,
+)
+from notification.notification_service import NotificationService
+from repo.billing_repo import (
+    BalanceLedgerRepository,
+    BalanceRepository,
+    TariffRepository,
+)
+from repo.line_repo import ChannelAccountRepository, LineRepository
+from services.billing_service import BillingService
+
 log = logging.getLogger("airflow.task")
+
 DEFAULT_ARGS = {
     "owner": "dovechat",
     "retries": 3,
@@ -42,10 +53,14 @@ async def _charge_lines(period: datetime) -> None:
             )
         log.info(f"Billing results for {period.date()}: {results}")
 
+
 def charge_lines_task(**context) -> None:
-    execution_date: datetime = context["logical_date"]
-    log.info(f"Starting billing for period {execution_date.date()}")
+    execution_date = (
+        context.get("logical_date") or datetime.now(timezone.utc)
+    )
     asyncio.run(_charge_lines(execution_date))
+
+
 with DAG(
     dag_id="billing_daily_charge",
     description="Daily charge for active lines according to tariff",

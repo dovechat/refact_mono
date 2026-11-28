@@ -17,7 +17,9 @@ class MembershipRepository(BaseRepository[Membership]):
         """Create new membership."""
         return await self.create(**data.model_dump())
 
-    async def get_by_user_and_tenant(self, user_id: uuid.UUID, tenant_id: uuid.UUID) -> Optional[Membership]:
+    async def get_by_user_and_tenant(
+        self, user_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> Optional[Membership]:
         """Get membership by user and tenant."""
         query = select(Membership).where(
             Membership.user_id == user_id,

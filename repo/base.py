@@ -1,16 +1,14 @@
 """Base repository with common CRUD operations."""
 import uuid
-from typing import Any, Generic, Type, TypeVar
+from typing import Any, Generic, TypeVar
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import Base
 
-import logging
-log = logging.getLogger("uvicorn.error")
-
 ModelType = TypeVar("ModelType", bound=Base)
+
 
 class BaseRepository(Generic[ModelType]):
     """Base repository for all models."""
@@ -19,26 +17,39 @@ class BaseRepository(Generic[ModelType]):
         self.model = model
         self.session = session
 
-    async def get_by_id(self, id: uuid.UUID, **filters: Any) -> ModelType | None:
+    @staticmethod
+    def _condition(column: Any, value: Any) -> Any:
+        if value is None:
+            return column.is_(None)
+        if isinstance(value, list):
+            return column.in_(value)
+        if isinstance(value, str) and "%" in value:
+            return column.ilike(value)
+        return column == value
+
+    async def get_by_id(
+        self, id: uuid.UUID, **filters: Any
+    ) -> ModelType | None:
         """Get record by UUID with optional filters."""
         query = select(self.model).where(self.model.id == id)
 
-        if filters:
-            for key, value in filters.items():
-                if hasattr(self.model, key) and value is not None:
-                    query = query.where(getattr(self.model, key) == value)
+        for key, value in filters.items():
+            if hasattr(self.model, key):
+                query = query.where(
+                    self._condition(getattr(self.model, key), value)
+                )
 
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
     async def get_multi(
-            self,
-            *,
-            skip: int = 0,
-            limit: int = 100,
-            filters: dict[str, Any] | None = None,
-            join_model: Any | None = None,
-            order_by: list[tuple[str, str]] | None = None,
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        filters: dict[str, Any] | None = None,
+        join_model: Any | None = None,
+        order_by: list[tuple[str, str]] | None = None,
     ) -> list[ModelType]:
         query = select(self.model)
 
@@ -53,38 +64,33 @@ class BaseRepository(Generic[ModelType]):
                 elif join_model and hasattr(join_model, key):
                     target = join_model
 
-                if target and value is not None:
-                    column = getattr(target, key)
-                    if isinstance(value, list):
-                        query = query.where(column.in_(value))
-                    elif isinstance(value, str) and '%' in value:
-                        query = query.where(column.ilike(value))
-                    else:
-                        query = query.where(column == value)
+                if target:
+                    query = query.where(
+                        self._condition(getattr(target, key), value)
+                    )
 
         if order_by:
             query = query.order_by(*[
-                getattr(self.model, f).desc() if d == 'desc' else getattr(self.model, f).asc()
+                (
+                    getattr(self.model, f).desc()
+                    if d == "desc"
+                    else getattr(self.model, f).asc()
+                )
                 for f, d in order_by
             ])
 
         result = await self.session.execute(query.offset(skip).limit(limit))
-        items = list(result.scalars().all())
-        return items
+        return list(result.scalars().all())
 
     async def count(self, filters: dict[str, Any] | None = None) -> int:
         query = select(func.count()).select_from(self.model)
 
         if filters:
             for key, value in filters.items():
-                if hasattr(self.model, key) and value is not None:
-                    column = getattr(self.model, key)
-                    if isinstance(value, list):
-                        query = query.where(column.in_(value))
-                    elif isinstance(value, str) and '%' in value:
-                        query = query.where(column.ilike(value))
-                    else:
-                        query = query.where(column == value)
+                if hasattr(self.model, key):
+                    query = query.where(
+                        self._condition(getattr(self.model, key), value)
+                    )
 
         result = await self.session.execute(query)
         return result.scalar_one()

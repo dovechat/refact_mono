@@ -1,4 +1,6 @@
-"""NotificationService — send notifications via email, sms, telegram, internal."""
+"""NotificationService: email, sms, telegram, internal notifications."""
+import html
+import logging
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -14,18 +16,35 @@ from models.notifications import (
     NotificationStatus,
     NotificationType,
 )
-from repo.line_repo import LineRepository
-from notification.notification_repo import NotificationLogRepository, NotificationSettingsRepository
+from notification.notification_repo import (
+    NotificationLogRepository,
+    NotificationSettingsRepository,
+)
 
-import logging
 log = logging.getLogger(__name__)
+ERR = "\n\n !!! --- ERROR --- !!! notification/notification_service.py"
 
 TEMPLATES = {
-    NotificationType.line_expiration: lambda ctx: f"Линия «{ctx['line_name']}» истекает {ctx['expires_at']}. Продлите подписку в личном кабинете.",
-    NotificationType.line_connection_error: lambda ctx: f"Линия «{ctx['line_name']}» потеряла соединение. Проверьте настройки подключения.",
-    NotificationType.line_blocked: lambda ctx: f"Линия «{ctx['line_name']}» заблокирована из-за недостатка средств. Пополните баланс.",
-    NotificationType.low_balance: lambda ctx: f"Баланс заканчивается. Осталось средств на {ctx['days_left']} дн. Пополните баланс.",
-    NotificationType.payment_success: lambda ctx: f"Платёж на сумму {ctx['amount']} успешно зачислен. Текущий баланс: {ctx['balance']}.",
+    NotificationType.line_expiration: lambda ctx: (
+        f"Линия «{ctx['line_name']}» истекает {ctx['expires_at']}. "
+        "Продлите подписку в личном кабинете."
+    ),
+    NotificationType.line_connection_error: lambda ctx: (
+        f"Линия «{ctx['line_name']}» потеряла соединение. "
+        "Проверьте настройки подключения."
+    ),
+    NotificationType.line_blocked: lambda ctx: (
+        f"Линия «{ctx['line_name']}» заблокирована "
+        "из-за недостатка средств. Пополните баланс."
+    ),
+    NotificationType.low_balance: lambda ctx: (
+        f"Баланс заканчивается. Осталось средств на "
+        f"{ctx['days_left']} дн. Пополните баланс."
+    ),
+    NotificationType.payment_success: lambda ctx: (
+        f"Платёж на сумму {ctx['amount']} успешно зачислен. "
+        f"Текущий баланс: {ctx['balance']}."
+    ),
 }
 
 
@@ -47,20 +66,15 @@ class NotificationService:
         notification_type: NotificationType,
         context: dict[str, Any],
     ) -> None:
-        log.info(f"notification_service.send start")
-        log.info(f"tenant_id {tenant_id} notification_type {notification_type} ")
-        enabled = await self.settings_repo.get_enabled(tenant_id, notification_type)
-        log.info(f"enabled {enabled} ")
+        enabled = await self.settings_repo.get_enabled(
+            tenant_id, notification_type
+        )
         if not enabled:
-            log.info(f"! notification_service.send NOT enabled")
             return
 
         message = TEMPLATES[notification_type](context)
-        log.info(f"notification_service.send message {message}")
 
         for setting in enabled:
-            log.info(
-                f"\n\n ------- DEBUG send {tenant_id} type={notification_type} channel={setting.channel} target={setting.target} ---------- \n\n")
             log_entry = await self.log_repo.add_entry(
                 tenant_id=tenant_id,
                 notification_type=notification_type,
@@ -77,15 +91,27 @@ class NotificationService:
                     case NotificationChannel.telegram:
                         ok = self._send_telegram(setting.target, message)
                     case NotificationChannel.internal:
-                        ok = True  # просто запись в лог, фронт сам подтянет
+                        # запись в лог, фронт сам подтянет
+                        ok = True
 
+                status = (
+                    NotificationStatus.sent
+                    if ok
+                    else NotificationStatus.failed
+                )
+                sent_at = (
+                    datetime.now(timezone.utc).replace(tzinfo=None)
+                    if ok
+                    else None
+                )
                 await self.log_repo.update_status(
-                    log_entry,
-                    status=NotificationStatus.sent if ok else NotificationStatus.failed,
-                    sent_at=datetime.now(timezone.utc).replace(tzinfo=None) if ok else None,
+                    log_entry, status=status, sent_at=sent_at
                 )
             except Exception as e:
-                log.error(f"\n\n ERROR !!! ------- Failed to send {setting.channel} notification to {setting.target}: {e} \n\n ---------- \n\n")
+                log.error(
+                    f"{ERR} NotificationService.send failed "
+                    f"channel={setting.channel} e={e}\n\n"
+                )
                 await self.log_repo.update_status(
                     log_entry,
                     status=NotificationStatus.failed,
@@ -93,11 +119,12 @@ class NotificationService:
                 )
 
     def _send_email(self, target: str, message: str) -> bool:
-        from email.mime.multipart import MIMEMultipart
-        from email.mime.text import MIMEText
-        html = f"<p>{message}</p>"
-        msg = self._email._create_message(subject="DoveChat уведомление", html=html, to_email=target)
-        log.info(f"notification_service.send _send_email msg {msg}")
+        body = f"<p>{html.escape(message)}</p>"
+        msg = self._email._create_message(
+            subject="DoveChat уведомление",
+            html=body,
+            to_email=target,
+        )
         return self._email._send_raw(msg)
 
     def _send_sms(self, target: str, message: str) -> bool:
@@ -108,13 +135,22 @@ class NotificationService:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
         try:
             with httpx.Client() as client:
-                response = client.post(url, json={"chat_id": target, "text": message}, timeout=10.0)
+                response = client.post(
+                    url,
+                    json={"chat_id": target, "text": message},
+                    timeout=10.0,
+                )
                 return response.status_code == 200
         except Exception as e:
-            log.error(f"Telegram send error: {e}")
+            log.error(
+                f"{ERR} NotificationService._send_telegram "
+                f"request failed e={type(e).__name__}\n\n"
+            )
             return False
 
-    async def notify_line_blocked(self, tenant_id: uuid.UUID, line_name: str) -> None:
+    async def notify_line_blocked(
+        self, tenant_id: uuid.UUID, line_name: str
+    ) -> None:
         await self.send(
             tenant_id=tenant_id,
             notification_type=NotificationType.line_blocked,
@@ -122,16 +158,20 @@ class NotificationService:
         )
 
     async def notify_line_expired(
-            self,
-            tenant_id: uuid.UUID,
-            line_name: str,
-            expires_at: datetime,
-            channel_type: str | None = None,
+        self,
+        tenant_id: uuid.UUID,
+        line_name: str,
+        expires_at: datetime,
+        channel_type: str | None = None,
     ) -> None:
         await self.send(
             tenant_id=tenant_id,
             notification_type=NotificationType.line_expiration,
-            context={"line_name": line_name, "expires_at": expires_at, "channel_type": channel_type},
+            context={
+                "line_name": line_name,
+                "expires_at": expires_at,
+                "channel_type": channel_type,
+            },
         )
 
     async def notify_low_balance(
@@ -143,8 +183,11 @@ class NotificationService:
             {"balance": balance, "days_left": days_left},
         )
 
-    async def notify_line_connection_error(self, tenant_id: uuid.UUID, line_name: str, channel_type: str) -> None:
-        log.info(f"notification_service.notify_line_connection_error  tenant_id {tenant_id} line_name {line_name}")
-        await self.send(tenant_id, NotificationType.line_connection_error, {"line_name": line_name, "channel_type": channel_type})
-
-
+    async def notify_line_connection_error(
+        self, tenant_id: uuid.UUID, line_name: str, channel_type: str
+    ) -> None:
+        await self.send(
+            tenant_id,
+            NotificationType.line_connection_error,
+            {"line_name": line_name, "channel_type": channel_type},
+        )

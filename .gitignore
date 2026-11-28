@@ -14,3 +14,4 @@ venv/
 
 account/docker-compose.override.yml
 mono.tar.gz
+airflow/airflow.cfg

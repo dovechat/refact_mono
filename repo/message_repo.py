@@ -1,12 +1,10 @@
 import uuid
-from sqlalchemy import cast, desc, select, String, update
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+
 from models.messages import Media, Message
 from repo.base import BaseRepository
-
-import logging
-log = logging.getLogger("uvicorn.error")
 
 
 class MessageRepository(BaseRepository[Message]):
@@ -15,14 +13,15 @@ class MessageRepository(BaseRepository[Message]):
     def __init__(self, session: AsyncSession):
         super().__init__(Message, session)
 
-    async def get_media_ids_by_conversation(self, conversation_id: uuid.UUID) -> list[str]:
-        from models.messages import Media
-        media_list = await self.get_multi(
-            filters={"conversation_id": conversation_id},
-            join_model=Media,
-            limit=10000,
+    async def get_media_ids_by_conversation(
+        self, conversation_id: uuid.UUID
+    ) -> list[str]:
+        result = await self.session.execute(
+            select(Media.id)
+            .join(Message, Message.id == Media.message_id)
+            .where(Message.conversation_id == conversation_id)
         )
-        return [str(m.media[0].id) for m in media_list if m.media]
+        return [str(media_id) for media_id in result.scalars().all()]
 
     async def get_message_by_crm_message_id(
             self,
@@ -39,7 +38,6 @@ class MessageRepository(BaseRepository[Message]):
     async def update_by_id(self, message_id: str, **data):
         instance = await self.get_by_id(message_id)
         return await self.update(instance, **data)
-
 
 
 class MediaRepository(BaseRepository[Media]):

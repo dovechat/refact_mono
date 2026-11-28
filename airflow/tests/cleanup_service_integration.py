@@ -4,7 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from models.lines import Instance, ChannelAccount
 from repo.conversation_repo import ConversationRepository
 from repo.message_repo import MessageRepository
-from repo.line_repo import ChannelAccountRepository, InstanceRepository
+from repo.instance_repo import InstanceRepository
+from repo.line_repo import ChannelAccountRepository
 from services.cleanup_service import CleanupService
 from tests.conftest import get_test_db
 

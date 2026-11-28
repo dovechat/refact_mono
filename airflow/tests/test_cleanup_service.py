@@ -21,7 +21,7 @@ def make_service():
 
         conversation_repo.get_by_line.return_value = conversations or []
         channel_account_repo.get_by_line_and_type.return_value = channel_account
-        instance_repo.get_by_line.return_value = instance
+        instance_repo.get_instance_by_line.return_value = instance
 
         service = CleanupService(
             conversation_repo=conversation_repo,
@@ -104,10 +104,10 @@ async def test_green_instance_freed(line_id, make_service, green_instance, chann
     )
 
 
-# --- whatsapp_green: channel_account удаляется ---
+# --- whatsapp_green: channel_account очищается, не удаляется ---
 
 @pytest.mark.asyncio
-async def test_green_channel_account_deleted(line_id, make_service, green_instance, channel_account):
+async def test_green_channel_account_cleared(line_id, make_service, green_instance, channel_account):
     service, _, _, channel_account_repo, _ = make_service(
         instance=green_instance,
         channel_account=channel_account,
@@ -121,8 +121,14 @@ async def test_green_channel_account_deleted(line_id, make_service, green_instan
 
         await service.cleanup_line(line_id, channel_type="whatsapp_green")
 
-    channel_account_repo.delete.assert_awaited_once_with(channel_account)
-    channel_account_repo.update.assert_not_awaited()
+    channel_account_repo.update.assert_awaited_once_with(
+        channel_account,
+        session_string=None,
+        credentials_encrypted={},
+        bot_token=None,
+        connection_status="disconnected",
+    )
+    channel_account_repo.delete.assert_not_awaited()
 
 
 # --- whatsapp_green: нет инстанса — API не вызывается ---
@@ -198,7 +204,7 @@ async def test_non_green_channel_account_updated(line_id, make_service, channel_
     channel_account_repo.update.assert_awaited_once_with(
         channel_account,
         session_string=None,
-        credentials_encrypted=None,
+        credentials_encrypted={},
         bot_token=None,
         connection_status="disconnected",
     )

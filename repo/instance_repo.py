@@ -1,62 +1,72 @@
 import uuid
 from datetime import datetime
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.lines import Instance, InstanceStatus, Line, Provider
 from repo.base import BaseRepository
-
-import logging
-log = logging.getLogger("uvicorn.error")
 
 
 class InstanceRepository(BaseRepository[Instance]):
     def __init__(self, session: AsyncSession):
         super().__init__(Instance, session)
 
-    async def release_instance(
-            self,
-            instance: Instance
-    ) -> Instance:
+    async def release_instance(self, instance: Instance) -> Instance:
         return await self.update(
             instance,
             status=InstanceStatus.idle,
             allocated_to_line_id=None,
-            last_cleanup_at=datetime.utcnow()
+            last_cleanup_at=datetime.utcnow(),
         )
 
-    async def get_instance_by_line(self, line_id: uuid.UUID) -> Instance | None:
-        result = await self.get_multi(filters={"allocated_to_line_id": line_id})
+    async def get_instance_by_line(
+        self, line_id: uuid.UUID
+    ) -> Instance | None:
+        result = await self.get_multi(
+            filters={"allocated_to_line_id": line_id}
+        )
         return result[0] if result else None
 
     async def get_by_external_id(self, external_id: str) -> Instance | None:
         result = await self.get_multi(filters={"external_id": external_id})
         return result[0] if result else None
 
-    async def get_or_create_by_external_id(self, provider: Provider, external_id: str) -> Instance:
+    async def get_or_create_by_external_id(
+        self, provider: Provider, external_id: str
+    ) -> Instance:
         instance = await self.get_by_external_id(external_id)
         if not instance:
             instance = Instance(
                 provider=provider,
                 external_id=external_id,
-                status=InstanceStatus.idle
+                status=InstanceStatus.idle,
             )
             self.session.add(instance)
             await self.session.flush()
         return instance
 
-    async def update_by_line(self, line_id: uuid.UUID, external_id: str) -> Instance | None:
+    async def update_by_line(
+        self, line_id: uuid.UUID, external_id: str
+    ) -> Instance | None:
         instance = await self.get_instance_by_line(line_id)
         if not instance:
             return None
         return await self.update(instance, external_id=external_id)
 
-    async def get_free_instance(self, provider: Provider = Provider.green) -> Instance | None:
-        query = select(Instance).where(
-            Instance.provider == provider,
-            Instance.status == InstanceStatus.idle,
-            Instance.allocated_to_line_id.is_(None)
-        ).limit(1).with_for_update(skip_locked=True)
+    async def get_free_instance(
+        self, provider: Provider = Provider.green
+    ) -> Instance | None:
+        query = (
+            select(Instance)
+            .where(
+                Instance.provider == provider,
+                Instance.status == InstanceStatus.idle,
+                Instance.allocated_to_line_id.is_(None),
+            )
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
@@ -64,23 +74,13 @@ class InstanceRepository(BaseRepository[Instance]):
         query = select(Line).join(
             Instance,
             Instance.allocated_to_line_id == Line.id,
-            isouter=False  # INNER JOIN
         ).where(Instance.external_id == instance_id)
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_free_green_instance(self) -> Instance | None:
-        log.info("repo.instance_repo get_free_green_instance")
-        query = select(Instance).where(
-            Instance.status == InstanceStatus.idle,
-            Instance.allocated_to_line_id.is_(None)
-        ).limit(1).with_for_update(skip_locked=True)
-        result = await self.session.execute(query)
-        row = result.scalar_one_or_none()
-        log.info(f"repo.instance_repo get_free_green_instance row {row}")
-        return row
-
-    async def allocate_instance(self, instance: Instance, line_id: uuid.UUID) -> None:
+    async def allocate_instance(
+        self, instance: Instance, line_id: uuid.UUID
+    ) -> None:
         instance.allocated_to_line_id = line_id
         instance.status = InstanceStatus.busy
         await self.update(instance)
