@@ -17,7 +17,7 @@ from core.security import ALGORITHMS, SECRET_KEY
 # from app.repositories.contact import ContactRepository
 from repo.user import UserRepository
 from repo.tenant_repo import TenantRepository
-from repo.line_repo import LineRepository
+from repo.line_repo import ChannelAccountRepository, LineRepository
 from schemas.auth_schemas import TokenPayload, UserContext
 from services.auth_service import AuthService
 from services.jwt_services import JWTService
@@ -124,10 +124,19 @@ async def get_tenant_repo(db: AsyncSession = Depends(get_db)) -> TenantRepositor
 async def get_line_repo(db: AsyncSession = Depends(get_db)) -> LineRepository:
     return LineRepository(db)
 
+async def get_channel_account_repo(
+    db: AsyncSession = Depends(get_db),
+) -> ChannelAccountRepository:
+    return ChannelAccountRepository(db)
+
+
 async def get_line_service(
+    channel_account_repo: ChannelAccountRepository = Depends(
+        get_channel_account_repo
+    ),
     line_repo: LineRepository = Depends(get_line_repo),
 ) -> LineService:
-    return LineService(line_repo)
+    return LineService(channel_account_repo, line_repo)
 
 # ------ users
 def get_user_service(

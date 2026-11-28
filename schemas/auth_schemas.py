@@ -7,6 +7,8 @@ from enum import Enum
 from typing import Annotated, Optional
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
+LowerEmail = Annotated[EmailStr, AfterValidator(str.lower)]
+
 
 class UserRole(str, Enum):
     """User roles in organization"""
@@ -47,7 +49,7 @@ class TokenPair(BaseModel):
 class LoginRequest(BaseModel):
     """Login request"""
 
-    email: EmailStr
+    email: LowerEmail
     password: str
 
 
@@ -97,7 +99,7 @@ PhoneStr = Annotated[str, AfterValidator(validate_phone)]
 
 class RegisterBase(BaseModel):
     """Base registration"""
-    email: EmailStr
+    email: LowerEmail
     phone: PhoneStr
     
 
@@ -107,7 +109,7 @@ class RegisterRequest(RegisterBase):
 
 
 class SetPasswordRequest(BaseModel):
-    password: str
+    password: str = Field(..., min_length=8)
 
 
 class InviteAcceptRequest(BaseModel):
@@ -127,5 +129,5 @@ class UpdateMeRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    password: str
+    password: str = Field(..., min_length=8)
     password_confirm: str

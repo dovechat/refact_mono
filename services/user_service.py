@@ -12,7 +12,9 @@ class UserService:
 
     async def update_me(self, user_id, full_name: str | None, phone: str | None):
         user = await self.user_repo.get_by_id(user_id)
-        return await self.user_repo.update(user, full_name=full_name, phone=phone)
+        fields = {"full_name": full_name, "phone": phone}
+        data = {k: v for k, v in fields.items() if v is not None}
+        return await self.user_repo.update(user, **data)
 
     async def change_password(self, user_id, password: str, password_confirm: str):
         if password != password_confirm:

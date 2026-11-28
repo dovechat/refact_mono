@@ -67,7 +67,7 @@ class BalanceLedger(Base):
     reference_id = Column(UUID(as_uuid=True), index=True)
     created_at = Column(DateTime, server_default=func.now(), index=True)
 
-__table_args__ = (
+    __table_args__ = (
         Index("ix_ledger_tenant_created", "tenant_id", "created_at"),
         Index(
             "uq_ledger_charge_period",

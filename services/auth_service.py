@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import secrets
@@ -129,14 +130,11 @@ class AuthService:
 
         existing = await user_repo.get_by_email(data.email)
         if existing:
-            log.error(f"\n\n ERROR: User {data.email} already exist.  AuthService.register_user data {data} \n\n")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User with this email already exists",
             )
-        log.info(f"\n\n ************* AuthService.register_user data {data} \n\n")
-        # data.password = self.jwt_service.password_hash(data.password)
-
+        
         user = await user_repo.create_user(data)
 
         # Generate 4-digit code
@@ -148,7 +146,12 @@ class AuthService:
         if await is_throttled(f"otp:{data.email}", 60):
             raise HTTPException(status_code=429, detail="Too many requests")
 
-        send_otp(data, code)
+        sent = await asyncio.to_thread(send_otp, data, code)
+        if not sent:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Не удалось отправить код",
+            )
 
         return self.jwt_service.create_token_pair(
             user_id=user.id,

@@ -27,8 +27,7 @@ def start(title: str, description: str = "", version: str = "0.1.0", server_pref
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError):
-        log.error(f"422 Validation Error: {exc.errors()}")
-        log.error(f"Request body: {await request.body()}")
+        log.error(f"422 {request.method} {request.url.path}")
         errors = []
         for e in exc.errors():
             err = dict(e)

@@ -4,6 +4,7 @@ from fastapi.security import HTTPBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.dependencies import get_auth_service, get_current_user, get_db, get_user_service
+from core.revocation import revoke_access
 from schemas.auth_schemas import (
     ChangePasswordRequest,
     LoginRequest,
@@ -52,9 +53,6 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ) -> TokenPair:
     """OAuth2 compatible token login."""
-    log.info('---------- login in new monrepo common auth handler')
-    log.info(f'---------- db {db}')
-
     request = LoginRequest(email=form_data.username, password=form_data.password)
 
     try:
@@ -103,7 +101,6 @@ async def switch_tenant(
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
 ):
-    log.info(f'---------- switch_tenant in new monrepo common auth handler tenant_id={tenant_id}')
     return await auth_service.switch_context(db, current_user.id, tenant_id)
 
 
@@ -148,4 +145,5 @@ async def change_password(
     user_service: UserService = Depends(get_user_service),
 ):
     await user_service.change_password(current_user.id, data.password, data.password_confirm)
+    await revoke_access(current_user.id)
     return {"ok": True}

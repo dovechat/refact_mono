@@ -85,25 +85,20 @@ class BillingService:
         results["charged"] += 1
 
     async def get_low_balance_tenants(self, warn_days: list[int]) -> list[dict]:
-        log.info("\n\n !!! ----------- get_low_balance_tenants ----------- \n\n")
-    
         targets = []
         balances = await self.balance_repo.get_multi(limit=10000)
     
         for balance in balances:
-            log.info("\n\n !!! ----------- for balance in balances ----------- \n\n")
+            log.info("\n\n !!!  for balance in balances  \n\n")
             try:
                 daily_cost = await self.tariff_repo.get_daily_cost_by_tenant(balance.tenant_id)
-                log.info("\n\n !!! ----------- daily_cost {daily_cost} ----------- \n\n")
                 if daily_cost <= Decimal("0"):
                     continue
     
                 total = balance.main_balance + balance.bonus_balance
                 days_left = int(total / daily_cost)
-                log.info("\n\n !!! ----------- tenant {tenant} total {total} daily_cost {daily_cost} days_left {days_left}----------- \n\n")
-                
 
-                log.info("\n\n ----------- DEBUG tenant=%s total=%s daily_cost=%s days_left=%s ----------- \n\n", balance.tenant_id, total, daily_cost, days_left)
+                log.info("\n\n  DEBUG tenant=%s total=%s daily_cost=%s days_left=%s  \n\n", balance.tenant_id, total, daily_cost, days_left)
 
                 if days_left in warn_days or days_left < min(warn_days):
                     targets.append({

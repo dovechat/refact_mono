@@ -4,7 +4,8 @@ from abc import ABC, abstractmethod
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.chat_repo import ChatRepository
 from app.services.chat_service import ChatService
-from repo.line_repo import ChannelAccountRepository, InstanceRepository, LineRepository
+from repo.line_repo import ChannelAccountRepository, LineRepository
+from app.repositories.line_repo import InstanceRepository
 
 
 log = logging.getLogger(__name__)

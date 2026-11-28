@@ -1,4 +1,3 @@
-
 x-airflow-common: &airflow-common
   build:
     context: ..
@@ -8,9 +7,9 @@ x-airflow-common: &airflow-common
   env_file:
     - ../.env
   environment: &airflow-env
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://root:88ddbblala@db:5432/airflow
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://root:${AIRFLOW_DB_PASSWORD:?AIRFLOW_DB_PASSWORD}@db:5432/airflow
     AIRFLOW__CORE__DAGS_FOLDER: /mono/airflow/dags
-    AIRFLOW__API__SECRET_KEY: 12ffe1b797d0de0fee92663b50f1db46786fd714b4f0b1eef94006439858f7bb
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?AIRFLOW_SECRET_KEY}
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
     AIRFLOW__PROVIDERS__LOAD_EXAMPLE_DAGS: 'false'
     AIRFLOW__LOGGING__BASE_LOG_FOLDER: /var/log/airflow
@@ -25,20 +24,18 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__STORE_SERIALIZED_DAGS: 'true'
     AIRFLOW__CORE__MIN_SERIALIZED_DAG_UPDATE_INTERVAL: 1
     # Официальная JWT конфигурация Airflow 3.x
-    AIRFLOW__API_AUTH__JWT_SECRET: super-secret-jwt-key-123456789012345678901234567890
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?AIRFLOW_JWT_SECRET}
     AIRFLOW__API_AUTH__JWT_ALGORITHM: HS256
     AIRFLOW__API_AUTH__JWT_ISSUER: airflow-local
     AIRFLOW__CORE__INTERNAL_API_URL: http://airflow-webserver:8080
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-webserver:8080/execution/
-    AIRFLOW__TASK_EXECUTION__JWT_SECRET: super-secret-jwt-key-123456789012345678901234567890
-    AIRFLOW__WEBSERVER__SECRET_KEY: super-secret-flask-key-123456789012345678901234567890
-    AIRFLOW__CORE__FERNET_KEY: super-secret-fernet-key-123456789012345678901234567890  # если variables/connections
+    AIRFLOW__TASK_EXECUTION__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?AIRFLOW_JWT_SECRET}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_FLASK_SECRET_KEY:?AIRFLOW_FLASK_SECRET_KEY}
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?AIRFLOW_FERNET_KEY}
   volumes:
     - ..:/mono
     - ../.env:/mono/.env
     - /var/log/airflow:/var/log/airflow
-    # - ./airflow/empty_dags:/usr/local/lib/python3.12/site-packages/airflow/example_dags
-    # - ./airflow/empty_dags:/usr/local/lib/python3.12/site-packages/airflow/providers/standard/example_dags
 
 services:
   airflow-scheduler:
@@ -61,7 +58,7 @@ services:
       AIRFLOW__API__HOST: 0.0.0.0
       AIRFLOW__SERVER__WORKER_LOG_SERVER_HOST: airflow-scheduler
     ports:
-      - 8088:8080
+      - 127.0.0.1:8088:8080
     volumes:
       - ./auth_passwords.json:/app/auth_passwords.json
     command: ["airflow", "api-server"]
@@ -84,16 +81,3 @@ volumes:
 networks:
   account_dchat_net:
     external: true
-
-  # airflow-init:
-  #  build:
-  #    context: ..
-  #    dockerfile: airflow/Dockerfile
-  #  networks:
-  #    - account_dchat_net
-  #  env_file:
-  #    - ../.env
-  #  command: >
-  #    /bin/bash -c "
-  #    export AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@$${POSTGRES_HOST}:$${POSTGRES_PORT}/airflow;
-  #    airflow db migrate"

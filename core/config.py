@@ -188,7 +188,7 @@ class Settings(BaseSettings):
 
 settings: Settings = Settings()
 
-if settings.secret_key == "...":
+if settings.secret_key == "change-me-to-a-long-random-string":
     log.error(
         "SECRET_KEY is not set (default placeholder used). "
         "JWTs are signed with a publicly known key - set SECRET_KEY in the environment."
@@ -197,13 +197,3 @@ if not settings.internal_api_token:
     log.error(
         "INTERNAL_API_TOKEN is not set - /internal/* endpoints will reject every request."
     )
-
-    # Адреса сервисов внутри кластера (crm -> chat, account, tg-connector)
-    chat_internal_url: str = "http://chat.dchat.svc.cluster.local:8001"
-    account_internal_url: str = (
-        "http://account.dchat.svc.cluster.local:8071"
-    )
-    tg_connector_url: str = "http://tg-connector.dchat.svc.cluster.local:8000"
-
-    # CORS сервиса crm (amoCRM-виджет); на проде задать через env
-    crm_cors_origins: list[str] = ["https://new1782329019.amocrm.ru"]
