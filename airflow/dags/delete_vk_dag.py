@@ -1,6 +1,7 @@
 """VK deleted-message sync DAG — polls messages.getHistory per active VK conversation,
 diffs against our stored inbound messages, and mirrors deletions to CRM."""
 import asyncio
+import os
 import time
 import httpx
 import redis
@@ -12,12 +13,14 @@ from infra.crypto import decrypt
 from repo.line_repo import ChannelAccountRepository, LineRepository
 from repo.conversation_repo import ConversationRepository
 from repo.message_repo import MessageRepository
-from crm.app.services.crm_service import CrmService
-from crm.app.core.uow import CrmUnitOfWork
 import json
 import logging
 
 log = logging.getLogger("airflow.task")
+
+CRM_ENABLED = os.getenv("CRM_ENABLED", "false").strip().lower() in (
+    "1", "true", "yes", "on",
+)
 
 DEFAULT_ARGS = {
     "owner": "dovechat",
@@ -44,7 +47,10 @@ async def _get_recent_conversation_message_ids(access_token: str, peer_id: str) 
         response.raise_for_status()
         data = response.json()
         if "error" in data:
-            log.error(f"vk_delete_sync: messages.getHistory error peer_id={peer_id}: {data['error']}")
+            log.error(
+                f"vk_delete_sync: messages.getHistory error "
+                f"peer_id={peer_id}: {data['error']}"
+            )
             return set()
         return {
             str(message["conversation_message_id"])
@@ -53,6 +59,10 @@ async def _get_recent_conversation_message_ids(access_token: str, peer_id: str) 
 
 
 async def _sync_vk_deletes_once() -> None:
+    if CRM_ENABLED:
+        from crm.app.core.uow import CrmUnitOfWork
+        from crm.app.services.crm_service import CrmService
+
     r = redis.Redis(host="redis", port=6379, db=0)
     async with AsyncSessionLocal() as session:
         try:
@@ -96,24 +106,26 @@ async def _sync_vk_deletes_once() -> None:
                         if message.channel_msg_id in msgs_from_vk:
                             continue
 
-                        try:
-                            crm_uow = CrmUnitOfWork(session)
-                            crm_service = CrmService(crm_uow)
-                            await crm_service.delete_from_crm(
-                                tenant_id=tenant_id,
-                                conversation_id=conv.id,
-                                client_phone=conv.client_phone,
-                                message_id=str(message.id),
-                                channel_type="vk",
-                            )
-                            log.info(
-                                f"vk_delete_sync: deleted message.id={message.id} "
-                                f"channel_msg_id={message.channel_msg_id} conv={conv.id}"
-                            )
-                        except Exception as e:
-                            log.error(
-                                f"vk_delete_sync: delete_from_crm failed message.id={message.id}: {e}"
-                            )
+                        if CRM_ENABLED:
+                            try:
+                                crm_uow = CrmUnitOfWork(session)
+                                crm_service = CrmService(crm_uow)
+                                await crm_service.delete_from_crm(
+                                    tenant_id=tenant_id,
+                                    conversation_id=conv.id,
+                                    client_phone=conv.client_phone,
+                                    message_id=str(message.id),
+                                    channel_type="vk",
+                                )
+                                log.info(
+                                    f"vk_delete_sync: deleted message.id={message.id} "
+                                    f"channel_msg_id={message.channel_msg_id} conv={conv.id}"
+                                )
+                            except Exception as e:
+                                log.error(
+                                    f"vk_delete_sync: delete_from_crm failed "
+                                    f"message.id={message.id}: {e}"
+                                )
 
                         r.publish(
                             f"ws:message_update:{conv.id}",

@@ -1,15 +1,21 @@
 """Amo token refresh DAG — every 8 hours."""
 import asyncio
+import logging
+import os
 from datetime import datetime, timedelta
+
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
-from core.database import AsyncSessionLocal
-from infra.crypto import encrypt, decrypt
-from crm.app.services.providers.amocrm.client import AmoCrmClient
+
 from core.config import settings
-import logging
+from core.database import AsyncSessionLocal
+from infra.crypto import decrypt, encrypt
 
 log = logging.getLogger("airflow.task")
+
+CRM_ENABLED = os.getenv("CRM_ENABLED", "false").strip().lower() in (
+    "1", "true", "yes", "on",
+)
 
 DEFAULT_ARGS = {
     "owner": "dovechat",
@@ -20,8 +26,10 @@ DEFAULT_ARGS = {
 
 
 async def _refresh_amo_tokens() -> None:
-    from models.crm import CrmAccount
     from sqlalchemy import select
+
+    from crm.app.services.providers.amocrm.client import AmoCrmClient
+    from models.crm import CrmAccount
 
     async with AsyncSessionLocal() as session:
         try:
@@ -59,16 +67,17 @@ def refresh_amo_tokens_task(**context):
     asyncio.run(_refresh_amo_tokens())
 
 
-with DAG(
-    dag_id="amo_token_refresh",
-    description="Refresh amoCRM OAuth tokens every 8 hours",
-    schedule="0 */8 * * *",
-    start_date=datetime(2025, 1, 1),
-    catchup=False,
-    default_args=DEFAULT_ARGS,
-    tags=["crm", "amocrm", "dovechat"],
-) as dag:
-    refresh = PythonOperator(
-        task_id="refresh_amo_tokens",
-        python_callable=refresh_amo_tokens_task,
-    )
+if CRM_ENABLED:
+    with DAG(
+        dag_id="amo_token_refresh",
+        description="Refresh amoCRM OAuth tokens every 8 hours",
+        schedule="0 */8 * * *",
+        start_date=datetime(2025, 1, 1),
+        catchup=False,
+        default_args=DEFAULT_ARGS,
+        tags=["crm", "amocrm", "dovechat"],
+    ) as dag:
+        refresh = PythonOperator(
+            task_id="refresh_amo_tokens",
+            python_callable=refresh_amo_tokens_task,
+        )
