@@ -1,22 +1,19 @@
+import logging
 import uuid
 
-from datetime import datetime
 from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from schemas.auth_schemas import UserContext
 from app.core.uow import TenantMembershipUoW
 from app.repositories.tenant_repo import RequisitsRepository, TenantRepository
-from app.schemas.tenant_schemas import  (
+from app.schemas.tenant_schemas import (
     BankDetailsRead,
     BankDetailsRUUpdate,
     MembershipCreate,
-    Tenant,
     TenantCreate,
     TenantResponse,
 )
+from schemas.auth_schemas import UserContext
 
-import logging
 log = logging.getLogger("uvicorn.error")
 
 
@@ -28,11 +25,7 @@ class TenantCreateService:
         async with self.uow:
             tenant = await self.uow.tenants.create_tenant(tenant_data)
 
-            member_data = MembershipCreate(
-                user_id=user_id,
-                tenant_id=tenant.id,
-                role="owner"
-            )
+            member_data = MembershipCreate(user_id=user_id, tenant_id=tenant.id, role="owner")
 
             await self.uow.memberships.create_membership(member_data)
 
@@ -42,9 +35,7 @@ class TenantCreateService:
 class TenantService:
     """Tenant service."""
 
-    def __init__(
-        self, repo: TenantRepository
-    ) -> None:
+    def __init__(self, repo: TenantRepository) -> None:
         self.repo = repo
 
     async def get_all_tenants(self, current_user: UserContext) -> list[TenantResponse]:
@@ -55,7 +46,10 @@ class TenantService:
             for t, cnt in rows
         ]
 
-    async def get_tenant(self, tenant_id: uuid.UUID,) -> TenantResponse:
+    async def get_tenant(
+        self,
+        tenant_id: uuid.UUID,
+    ) -> TenantResponse:
         """Get tenant by ID and user ownership with context validation"""
         tenant = await self.repo.get_tenant_by_id(tenant_id)
         if not tenant:
@@ -64,10 +58,7 @@ class TenantService:
 
     async def update_tenant(self, tenant_id: uuid.UUID, data: dict) -> TenantResponse:
         """Update tenant with ownership check in repo"""
-        updated_tenant = await self.repo.update_tenant(
-            tenant_id=tenant_id,
-            data=data
-        )
+        updated_tenant = await self.repo.update_tenant(tenant_id=tenant_id, data=data)
         if not updated_tenant:
             raise HTTPException(status_code=404, detail="Tenant not found or access denied")
         return TenantResponse.model_validate(updated_tenant)
@@ -79,19 +70,17 @@ class TenantService:
             raise HTTPException(status_code=404, detail="Tenant not found or access denied")
 
 
-class RequisitsService():
-    def __init__(
-        self, repo: RequisitsRepository
-    ) -> None:
+class RequisitsService:
+    def __init__(self, repo: RequisitsRepository) -> None:
         self.repo = repo
 
     async def update_tenant_banking(
-            self,
-            tenant_id: uuid.UUID,
-            data: BankDetailsRUUpdate,
+        self,
+        tenant_id: uuid.UUID,
+        data: BankDetailsRUUpdate,
     ) -> BankDetailsRead:
         result = await self.repo.update_bank_details(
-            tenant_id=tenant_id, 
+            tenant_id=tenant_id,
             data=data,
         )
         if not result:

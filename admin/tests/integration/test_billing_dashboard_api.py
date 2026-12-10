@@ -1,10 +1,7 @@
 """Integration tests for admin billing and dashboard API."""
-from uuid import uuid4
-import pytest
 
 
 class TestBillingLedgerAPI:
-
     async def test_admin_can_view_ledger(self, client, admin_headers):
         print("client base_url", client.base_url)
         response = await client.get("/api/v1/billing/ledger", headers=admin_headers)
@@ -50,8 +47,9 @@ class TestBillingLedgerAPI:
 
 
 class TestBillingBalanceAPI:
-
-    async def test_get_balance_for_tenant(self, client, admin_headers, test_tenant, test_ledger_entry):
+    async def test_get_balance_for_tenant(
+        self, client, admin_headers, test_tenant, test_ledger_entry
+    ):
         response = await client.get(
             f"/api/v1/billing/balance/{test_tenant.id}",
             headers=admin_headers,
@@ -78,7 +76,6 @@ class TestBillingBalanceAPI:
 
 
 class TestBillingAdjustmentAPI:
-
     async def test_positive_adjustment(self, client, admin_headers, test_tenant):
         response = await client.post(
             f"/api/v1/billing/adjustment/{test_tenant.id}",
@@ -147,7 +144,6 @@ class TestBillingAdjustmentAPI:
 
 
 class TestDashboardStatsAPI:
-
     async def test_admin_can_get_stats(self, client, admin_headers):
         response = await client.get("/api/v1/stats", headers=admin_headers)
 
@@ -155,9 +151,17 @@ class TestDashboardStatsAPI:
         data = response.json()
 
         expected_fields = [
-            "total_users", "active_users", "blocked_users",
-            "total_lines", "active_lines", "blocked_lines", "expired_lines",
-            "total_instances", "idle_instances", "allocated_instances", "error_instances",
+            "total_users",
+            "active_users",
+            "blocked_users",
+            "total_lines",
+            "active_lines",
+            "blocked_lines",
+            "expired_lines",
+            "total_instances",
+            "idle_instances",
+            "allocated_instances",
+            "error_instances",
         ]
         for field in expected_fields:
             assert field in data, f"Missing field: {field}"
@@ -176,7 +180,6 @@ class TestDashboardStatsAPI:
 
 
 class TestDashboardAuditAPI:
-
     async def test_admin_can_view_audit(self, client, admin_headers):
         response = await client.get("/api/v1/audit", headers=admin_headers)
 
@@ -215,7 +218,6 @@ class TestDashboardAuditAPI:
 
 
 class TestHealthAPI:
-
     async def test_health_check(self, client):
         response = await client.get("/health")
 

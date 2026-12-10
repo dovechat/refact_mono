@@ -1,14 +1,17 @@
 import logging
-from datetime import datetime, timezone
 from abc import ABC, abstractmethod
+from datetime import datetime, timezone
+
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.repositories.chat_repo import ChatRepository
 from app.services.chat_service import ChatService
+from repo.instance_repo import InstanceRepository
 from repo.line_repo import ChannelAccountRepository, LineRepository
-from app.repositories.line_repo import InstanceRepository
 
 
 log = logging.getLogger(__name__)
+
 
 class WebhookHandler(ABC):
     @abstractmethod
@@ -27,12 +30,8 @@ class IncomingMessageHandler(WebhookHandler):
         if not text:
             log.warning("Unsupported message type")
             return
-    
-    
-        message = await chat_service.save_incoming_green(
-            conversation_id=conv_id,
-            payload=payload
-        )
+
+        message = await chat_service.save_incoming_green(conversation_id=conv_id, payload=payload)
         log.info(f"Message saved: {message.id}")
 
 
@@ -44,10 +43,7 @@ class MessageStatusHandler(WebhookHandler):
         status = payload.get("status")
 
         if external_id and status:
-            await chat_service.update_message_status(
-                external_id=external_id,
-                status=status
-            )
+            await chat_service.update_message_status(external_id=external_id, status=status)
             log.info(f"Status updated: {external_id} -> {status}")
 
 
@@ -69,7 +65,7 @@ class StateChangedHandler(WebhookHandler):
                     account,
                     connection_status="connected",
                     phone=phone,
-                    last_checked_at=datetime.now(timezone.utc)
+                    last_checked_at=datetime.now(timezone.utc),
                 )
                 log.info(f"Line {line_id} authorized, phone: {phone}")
 
@@ -89,12 +85,12 @@ class WebhookHandlerFactory:
 class WebhookService:
     def __init__(self, db: AsyncSession):
         self.channel_repo = ChannelAccountRepository(db)
-        self.line_repo=LineRepository(db)
+        self.line_repo = LineRepository(db)
         self.chat_repo = ChatRepository(db)
         self.instance_repo = InstanceRepository(db)
         self.services = {
             "chat_service": ChatService(db),
-            "channel_repo":  self.channel_repo,
+            "channel_repo": self.channel_repo,
         }
 
     async def process_green_webhook(self, payload: dict):
@@ -128,7 +124,10 @@ class WebhookService:
         # Ищем чат по номеру
         conv = await self.chat_repo.get_conversations_by_phone(line_id, phone, "whatsapp_green")
         if not conv:
-            log.error(f"WebhookService.process_green_webhook: conversation not found phone={phone} line_id={line_id}")
+            log.error(
+                "WebhookService.process_green_webhook: conversation not found "
+                f"phone={phone} line_id={line_id}"
+            )
             return
 
         handler = WebhookHandlerFactory.get_handler(event_type)
@@ -136,4 +135,3 @@ class WebhookService:
             await handler.handle(conv.id, payload, self.services)
         else:
             log.warning(f"Unhandled webhook type: {event_type}")
-

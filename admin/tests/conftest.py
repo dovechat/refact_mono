@@ -12,9 +12,9 @@ from sqlalchemy.pool import NullPool
 from core.config import settings
 from core.database import engine
 from core.security import create_access_token
-from models.tenants import AuditLog, Membership, UserRole, Tenant, TenantPayment, TenantStatus, User
-from models.lines import ChannelAccount, Line, Instance, InstanceStatus
 from models.billing import Balance, BalanceLedger, LedgerOperationType
+from models.lines import ChannelAccount, Instance, InstanceStatus, Line
+from models.tenants import Membership, Tenant, TenantPayment, TenantStatus, User, UserRole
 
 test_engine = create_async_engine(
     settings.database_url,
@@ -58,6 +58,7 @@ def event_loop_policy():
 # HTTP client
 # ---------------------------------------------------------------------------
 
+
 @pytest_asyncio.fixture(scope="function")
 async def client():
     async with AsyncClient(
@@ -70,6 +71,7 @@ async def client():
 # ---------------------------------------------------------------------------
 # Пользователи
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 async def admin_user():
@@ -138,6 +140,7 @@ async def blocked_user():
 # Токены
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def admin_headers(admin_user):
     """Заголовки с валидным admin JWT."""
@@ -155,6 +158,7 @@ def member_headers(regular_user):
 # ---------------------------------------------------------------------------
 # Тенанты
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 async def test_tenant(admin_user):
@@ -188,6 +192,7 @@ async def test_tenant(admin_user):
 # ---------------------------------------------------------------------------
 # Линии
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 async def test_line(test_tenant):
@@ -255,6 +260,7 @@ async def expired_line(test_tenant):
 # Инстансы
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 async def idle_instance():
     async with get_test_db() as session:
@@ -300,6 +306,7 @@ async def allocated_instance(test_line):
 # Биллинг
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 async def test_ledger_entry(test_tenant):
     async with get_test_db() as session:
@@ -327,4 +334,3 @@ async def test_ledger_entry(test_tenant):
             if bal:
                 await s.delete(bal)
             await s.commit()
-

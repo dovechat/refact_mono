@@ -1,22 +1,19 @@
 import json
-import uuid
 import logging
+import uuid
+
 from fastapi import HTTPException
 
 from app.repositories.line_repo import LineRepository
 from infra.crypto import decrypt
-from app.schemas.line_schemas import ChannelType
+from models.lines import ChannelType
 from repo.line_repo import ChannelAccountRepository
 
 log = logging.getLogger(__name__)
 
 
 class WebhookService:
-    def __init__(
-            self,
-            line_repo: LineRepository,
-            channel_repo: ChannelAccountRepository
-    ):
+    def __init__(self, line_repo: LineRepository, channel_repo: ChannelAccountRepository):
         self.line_repo = line_repo
         self.channel_repo = channel_repo
 
@@ -47,15 +44,12 @@ class WebhookService:
         await self.channel_repo.update_connection_status(
             line_id=line_id,
             status="connected",
-            channel_type=ChannelType.WHATSAPP_GREEN,
+            channel_type=ChannelType.whatsapp_green,
             connection_error=connection_error,
-            phone=phone
+            phone=phone,
         )
         # Обновляем connection_state в lines
-        await self.line_repo.update_connection_state(
-            line_id=line_id,
-            state={"status": "connected"}
-        )
+        await self.line_repo.update_connection_state(line_id=line_id, state={"status": "connected"})
         log.info(f"Line {line_id} connected via QR scan")
 
     async def process_vk_webhook(self, line_id: uuid.UUID, payload: dict):
@@ -69,17 +63,16 @@ class WebhookService:
         log.info(f"VK webhook for line {line_id}, type: {event_type}")
 
         return await self._handle_vk(line_id, payload)
-        
 
     async def _handle_vk(self, line_id: uuid.UUID, payload: dict):
         """VK линия подключена"""
         # Обновляем статус в channel_accounts
         group_id = payload.get("group_id", None)
 
-        channel_acc = await self.channel_repo.get_by_line_and_type(line_id, ChannelType.VK)
+        channel_acc = await self.channel_repo.get_by_line_and_type(line_id, ChannelType.vk)
         if not channel_acc:
             raise HTTPException(status_code=404, detail="VK account not found")
-        creds_js = decrypt(channel_acc.credentials_encrypted.get("encrypted_data",""))
+        creds_js = decrypt(channel_acc.credentials_encrypted.get("encrypted_data", ""))
         creds = json.loads(creds_js)
         group_id_db = creds.get("group_id", "")
         confirmation_code = creds.get("confirmation_code", "")
@@ -91,13 +84,10 @@ class WebhookService:
         await self.channel_repo.update_connection_status(
             line_id=line_id,
             status=status,
-            channel_type=ChannelType.VK,
+            channel_type=ChannelType.vk,
             connection_error=connection_error,
         )
         # Обновляем connection_state в lines
-        await self.line_repo.update_connection_state(
-            line_id=line_id,
-            state={"status": status}
-        )
+        await self.line_repo.update_connection_state(line_id=line_id, state={"status": status})
         log.info(f"Line {line_id} VK status: {status}")
         return confirmation_code

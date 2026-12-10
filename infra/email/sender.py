@@ -21,9 +21,7 @@ class BaseEmailSender:
         template = self.jinja_env.get_template(template_name)
         return template.render(**context)
 
-    def _create_message(
-        self, subject: str, html: str, to_email: str
-    ) -> MIMEMultipart:
+    def _create_message(self, subject: str, html: str, to_email: str) -> MIMEMultipart:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
         msg["From"] = settings.smtp_from
@@ -50,17 +48,13 @@ class BaseEmailSender:
 
 class OTPSender(BaseEmailSender):
     def send(self, to_email: str, code: str) -> bool:
-        html = self._render(
-            "otp.html", subject=settings.otp_subject, code=code
-        )
+        html = self._render("otp.html", subject=settings.otp_subject, code=code)
         msg = self._create_message(settings.otp_subject, html, to_email)
         return self._send_raw(msg)
 
 
 class ManagerSender(BaseEmailSender):
     def send(self, to_email: str, link: str) -> bool:
-        html = self._render(
-            "manager.html", subject=settings.manager_subject, link=link
-        )
+        html = self._render("manager.html", subject=settings.manager_subject, link=link)
         msg = self._create_message(settings.manager_subject, html, to_email)
         return self._send_raw(msg)

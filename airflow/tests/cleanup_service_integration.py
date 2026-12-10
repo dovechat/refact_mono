@@ -1,13 +1,15 @@
 # mono/airflow/tests/integration/test_cleanup_service_integration.py
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from models.lines import Instance, ChannelAccount
+
+import pytest
+from tests.conftest import get_test_db
+
+from models.lines import ChannelAccount, Instance
 from repo.conversation_repo import ConversationRepository
-from repo.message_repo import MessageRepository
 from repo.instance_repo import InstanceRepository
 from repo.line_repo import ChannelAccountRepository
+from repo.message_repo import MessageRepository
 from services.cleanup_service import CleanupService
-from tests.conftest import get_test_db
 
 
 def make_service(session):
@@ -32,6 +34,7 @@ def mock_green_api(status_code=200):
 
 # --- инстанс освобождается в БД после очистки ---
 
+
 @pytest.mark.asyncio
 async def test_green_instance_freed_in_db(test_line, test_allocated_instance, test_channel_account):
     mock_client, mock_ctx = mock_green_api()
@@ -50,8 +53,11 @@ async def test_green_instance_freed_in_db(test_line, test_allocated_instance, te
 
 # --- channel_account удаляется после очистки ---
 
+
 @pytest.mark.asyncio
-async def test_green_channel_account_deleted_in_db(test_line, test_allocated_instance, test_channel_account):
+async def test_green_channel_account_deleted_in_db(
+    test_line, test_allocated_instance, test_channel_account
+):
     mock_client, mock_ctx = mock_green_api()
 
     with patch("services.cleanup_service.httpx.AsyncClient", return_value=mock_ctx):
@@ -65,6 +71,7 @@ async def test_green_channel_account_deleted_in_db(test_line, test_allocated_ins
 
 
 # --- идемпотентность: повторная очистка не роняет ошибку ---
+
 
 @pytest.mark.asyncio
 async def test_green_cleanup_idempotent(test_line, test_allocated_instance, test_channel_account):
@@ -84,8 +91,11 @@ async def test_green_cleanup_idempotent(test_line, test_allocated_instance, test
 
 # --- Green API вернул ошибку — инстанс всё равно освобождается ---
 
+
 @pytest.mark.asyncio
-async def test_green_api_error_still_frees_instance(test_line, test_allocated_instance, test_channel_account):
+async def test_green_api_error_still_frees_instance(
+    test_line, test_allocated_instance, test_channel_account
+):
     mock_client, mock_ctx = mock_green_api(status_code=500)
 
     with patch("services.cleanup_service.httpx.AsyncClient", return_value=mock_ctx):

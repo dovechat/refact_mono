@@ -1,16 +1,16 @@
 import base64
-import httpx
 import json
-import pytest
 import uuid
-from unittest.mock import AsyncMock, MagicMock, patch
 from datetime import datetime, timezone
-from app.services.chat_service import ChatService
-from app.schemas.chat_schemas import MessageCreate, MessageStatus
-from models.messages import MessageDirection
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
+import pytest
 from fastapi import HTTPException
 
-
+from app.schemas.chat_schemas import MessageCreate
+from app.services.chat_service import ChatService
+from models.messages import MessageDirection, MessageStatus
 
 
 @pytest.fixture
@@ -48,6 +48,7 @@ def chat_service(mock_db):
 @pytest.fixture
 def test_tenant_id():
     return uuid.uuid4()
+
 
 @pytest.fixture
 def mock_db():
@@ -116,14 +117,15 @@ class TestChatService:
         chat_service.conv_repo.get_conversation_with_messages = AsyncMock(return_value=None)
 
         result = await chat_service.get_messages(
-            conversation_id=uuid.uuid4(),
-            tenant_id=uuid.uuid4()
+            conversation_id=uuid.uuid4(), tenant_id=uuid.uuid4()
         )
 
         assert result == []
 
     @pytest.mark.asyncio
-    async def test_conv_msg_cache_hit_skips_db_lookup(self, chat_service, test_conversation, message_create_data, current_user):
+    async def test_conv_msg_cache_hit_skips_db_lookup(
+        self, chat_service, test_conversation, message_create_data, current_user
+    ):
         test_conversation.is_closed = False
         cached = json.dumps({"id": str(test_conversation.id), "is_closed": False})
         chat_service.msg_repo.create_message = AsyncMock(return_value=MagicMock(id=uuid.uuid4()))
@@ -146,7 +148,9 @@ class TestChatService:
                 await chat_service.conv_msg(message_create_data, current_user)
 
     @pytest.mark.asyncio
-    async def test_conv_msg_reopens_closed_conversation(self, chat_service, test_conversation, message_create_data, current_user):
+    async def test_conv_msg_reopens_closed_conversation(
+        self, chat_service, test_conversation, message_create_data, current_user
+    ):
         test_conversation.is_closed = True
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
         chat_service.conv_repo.set_conversation_closed = AsyncMock()
@@ -159,11 +163,15 @@ class TestChatService:
             await chat_service.conv_msg(message_create_data, current_user)
 
         # закрытый чат открывается по id из запроса и фиксируется в БД
-        chat_service.conv_repo.set_conversation_closed.assert_called_once_with(message_create_data.conversation_id, False)
+        chat_service.conv_repo.set_conversation_closed.assert_called_once_with(
+            message_create_data.conversation_id, False
+        )
         chat_service.db.commit.assert_awaited()
 
     @pytest.mark.asyncio
-    async def test_conv_msg_media_error_rolls_back(self, chat_service, test_conversation, current_user, message_create_data):
+    async def test_conv_msg_media_error_rolls_back(
+        self, chat_service, test_conversation, current_user, message_create_data
+    ):
         test_conversation.is_closed = False
         message_create_data.media = [{"file_name": "a.png"}]
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
@@ -178,10 +186,11 @@ class TestChatService:
             with pytest.raises(Exception):
                 await chat_service.conv_msg(message_create_data, current_user)
 
-
     # --- _init_sender ---
     @pytest.mark.asyncio
-    async def test_init_sender_telegram_user_skips_credentials(self, chat_service, test_conversation, channel_acc):
+    async def test_init_sender_telegram_user_skips_credentials(
+        self, chat_service, test_conversation, channel_acc
+    ):
         chat_service.conv_repo.get_channel_acc_by_conversation = AsyncMock(return_value=channel_acc)
         with patch("app.services.chat_service.SenderFactory") as mock_factory:
             sender = MagicMock()
@@ -195,8 +204,12 @@ class TestChatService:
     @pytest.mark.asyncio
     async def test_init_sender_telegram_bot_sets_bot_token(self, chat_service, channel_acc):
         chat_service.conv_repo.get_channel_acc_by_conversation = AsyncMock(return_value=channel_acc)
-        with patch("app.services.chat_service.SenderFactory") as mock_factory, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"bot_token": "tok"})):
+        with (
+            patch("app.services.chat_service.SenderFactory") as mock_factory,
+            patch(
+                "app.services.chat_service.decrypt", return_value=json.dumps({"bot_token": "tok"})
+            ),
+        ):
             sender = MagicMock()
             mock_factory.get_sender.return_value = sender
             await chat_service._init_sender("telegram_bot", uuid.uuid4())
@@ -207,8 +220,10 @@ class TestChatService:
     @pytest.mark.asyncio
     async def test_init_sender_other_channel_sets_creds(self, chat_service, channel_acc):
         chat_service.conv_repo.get_channel_acc_by_conversation = AsyncMock(return_value=channel_acc)
-        with patch("app.services.chat_service.SenderFactory") as mock_factory, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})):
+        with (
+            patch("app.services.chat_service.SenderFactory") as mock_factory,
+            patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})),
+        ):
             sender = MagicMock()
             mock_factory.get_sender.return_value = sender
             await chat_service._init_sender("whatsapp_green", uuid.uuid4())
@@ -217,7 +232,9 @@ class TestChatService:
 
     # --- _process_queue_outgoing ---
     @pytest.mark.asyncio
-    async def test_process_queue_outgoing_success(self, chat_service, test_conversation, current_user):
+    async def test_process_queue_outgoing_success(
+        self, chat_service, test_conversation, current_user
+    ):
         message = MagicMock()
         message.id = 1
         message.conversation_id = test_conversation.id
@@ -232,13 +249,17 @@ class TestChatService:
         message.user_email = None
         message.user_full_name = None
 
-        data = MagicMock(message_id=message.id, conversation_id=test_conversation.id, phone=None, media=None)
+        data = MagicMock(
+            message_id=message.id, conversation_id=test_conversation.id, phone=None, media=None
+        )
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
         chat_service._finalize_message = AsyncMock()
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-                patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender,
+        ):
             mock_manager.send_new_message = AsyncMock()
             sender = MagicMock()
             sender.send = AsyncMock(return_value={"message_id": "x"})
@@ -252,15 +273,23 @@ class TestChatService:
         chat_service._finalize_message.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_process_queue_outgoing_connect_error_notifies(self, chat_service, test_message, test_conversation, current_user):
-        data = MagicMock(message_id=test_message.id, conversation_id=test_conversation.id, phone="+1", media=None)
+    async def test_process_queue_outgoing_connect_error_notifies(
+        self, chat_service, test_message, test_conversation, current_user
+    ):
+        data = MagicMock(
+            message_id=test_message.id, conversation_id=test_conversation.id, phone="+1", media=None
+        )
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=test_message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
         chat_service._finalize_message = AsyncMock()
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch("app.services.chat_service.notify_connection_error", new=AsyncMock()) as mock_notify, \
-             patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch(
+                "app.services.chat_service.notify_connection_error", new=AsyncMock()
+            ) as mock_notify,
+            patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender,
+        ):
             mock_manager.send_new_message = AsyncMock()
             sender = MagicMock()
             sender.send = AsyncMock(side_effect=httpx.ConnectError("fail"))
@@ -269,17 +298,24 @@ class TestChatService:
 
             await chat_service._process_queue_outgoing("whatsapp_green", data, current_user)
 
-        mock_notify.assert_called_once_with(test_conversation.line_id, "whatsapp_green", chat_service.db)
+        mock_notify.assert_called_once_with(
+            test_conversation.line_id, "whatsapp_green", chat_service.db
+        )
 
     # --- create_msg_* delegation ---
-    @pytest.mark.parametrize("method,channel", [
-        ("create_msg_telegram_bot", "telegram_bot"),
-        ("create_msg_whatsapp_green", "whatsapp_green"),
-        ("create_msg_waba", "waba"),
-        ("create_msg_vk", "vk"),
-    ])
+    @pytest.mark.parametrize(
+        "method,channel",
+        [
+            ("create_msg_telegram_bot", "telegram_bot"),
+            ("create_msg_whatsapp_green", "whatsapp_green"),
+            ("create_msg_waba", "waba"),
+            ("create_msg_vk", "vk"),
+        ],
+    )
     @pytest.mark.asyncio
-    async def test_create_msg_delegates_to_process_queue(self, chat_service, current_user, method, channel):
+    async def test_create_msg_delegates_to_process_queue(
+        self, chat_service, current_user, method, channel
+    ):
         chat_service._process_queue_outgoing = AsyncMock(return_value="ok")
         data = MagicMock()
         result = await getattr(chat_service, method)(data, current_user=current_user)
@@ -293,30 +329,42 @@ class TestChatService:
         data = MagicMock()
         await chat_service.create_msg_telegram_user(data, current_user=current_user)
 
-        chat_service._process_queue_outgoing.assert_called_once_with("telegram_user", data, current_user)
+        chat_service._process_queue_outgoing.assert_called_once_with(
+            "telegram_user", data, current_user
+        )
 
     # --- edit_message ---
     @pytest.mark.asyncio
-    async def test_edit_message_success(self, chat_service, test_message, test_conversation, current_user, allow_access):
+    async def test_edit_message_success(
+        self, chat_service, test_message, test_conversation, current_user, allow_access
+    ):
         test_conversation.channel_type = "vk"
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=test_message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
         chat_service.msg_repo.update = AsyncMock()
         chat_service.db.commit = AsyncMock()
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender,
+        ):
             mock_manager.send_message_update = AsyncMock()
             sender = MagicMock()
             sender.edit = AsyncMock()
             mock_init_sender.return_value = sender
 
             await chat_service.edit_outgoing_message(
-                test_message.id, "new text", current_user,
-                test_conversation.client_phone, test_conversation.line_id, "vk",
+                test_message.id,
+                "new text",
+                current_user,
+                test_conversation.client_phone,
+                test_conversation.line_id,
+                "vk",
             )
 
-        sender.edit.assert_called_once_with(test_message.channel_msg_id, test_conversation.client_phone, "new text")
+        sender.edit.assert_called_once_with(
+            test_message.channel_msg_id, test_conversation.client_phone, "new text"
+        )
         chat_service.msg_repo.update.assert_called_once_with(test_message, text="new text")
 
     @pytest.mark.asyncio
@@ -324,22 +372,36 @@ class TestChatService:
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=None)
         with pytest.raises(HTTPException) as exc:
             await chat_service.edit_outgoing_message(
-                uuid.uuid4(), "t", current_user, "+1", uuid.uuid4(), "vk",
+                uuid.uuid4(),
+                "t",
+                current_user,
+                "+1",
+                uuid.uuid4(),
+                "vk",
             )
         assert exc.value.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_edit_message_no_channel_msg_id_400(self, chat_service, test_message, current_user, allow_access):
+    async def test_edit_message_no_channel_msg_id_400(
+        self, chat_service, test_message, current_user, allow_access
+    ):
         test_message.channel_msg_id = None
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=test_message)
         with pytest.raises(HTTPException) as exc:
             await chat_service.edit_outgoing_message(
-                test_message.id, "t", current_user, "+1", uuid.uuid4(), "vk",
+                test_message.id,
+                "t",
+                current_user,
+                "+1",
+                uuid.uuid4(),
+                "vk",
             )
         assert exc.value.status_code == 400
 
     @pytest.mark.asyncio
-    async def test_edit_message_forbidden_for_other_tenant(self, chat_service, test_message, test_conversation, current_user):
+    async def test_edit_message_forbidden_for_other_tenant(
+        self, chat_service, test_message, test_conversation, current_user
+    ):
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=test_message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
         chat_service.tenant_repo.get_all_tenants = AsyncMock(return_value=[])
@@ -347,32 +409,46 @@ class TestChatService:
 
         with pytest.raises(HTTPException) as exc:
             await chat_service.edit_outgoing_message(
-                test_message.id, "t", current_user, "+1", test_conversation.line_id, "vk",
+                test_message.id,
+                "t",
+                current_user,
+                "+1",
+                test_conversation.line_id,
+                "vk",
             )
         assert exc.value.status_code == 403
 
     # --- delete_message ---
     @pytest.mark.asyncio
-    async def test_delete_message_success(self, chat_service, test_message, test_conversation, current_user, allow_access):
+    async def test_delete_message_success(
+        self, chat_service, test_message, test_conversation, current_user, allow_access
+    ):
         test_conversation.channel_type = "vk"
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=test_message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
         chat_service.msg_repo.delete = AsyncMock()
         chat_service.db.commit = AsyncMock()
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender,
+        ):
             mock_manager.send_message_update = AsyncMock()
             sender = MagicMock()
             sender.delete = AsyncMock()
             mock_init_sender.return_value = sender
 
             await chat_service.delete_message(
-                test_message.id, current_user, test_conversation.client_phone,
-                test_conversation.line_id, "vk",
+                test_message.id,
+                current_user,
+                test_conversation.client_phone,
+                test_conversation.line_id,
+                "vk",
             )
 
-        sender.delete.assert_called_once_with(test_message.channel_msg_id, test_conversation.client_phone)
+        sender.delete.assert_called_once_with(
+            test_message.channel_msg_id, test_conversation.client_phone
+        )
         chat_service.msg_repo.delete.assert_called_once_with(test_message)
 
     @pytest.mark.asyncio
@@ -380,34 +456,48 @@ class TestChatService:
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=None)
         with pytest.raises(HTTPException) as exc:
             await chat_service.delete_message(
-                uuid.uuid4(), current_user, "+1", uuid.uuid4(), "vk",
+                uuid.uuid4(),
+                current_user,
+                "+1",
+                uuid.uuid4(),
+                "vk",
             )
         assert exc.value.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_delete_message_without_channel_msg_id_deletes_locally(self, chat_service, test_message, current_user, allow_access):
+    async def test_delete_message_without_channel_msg_id_deletes_locally(
+        self, chat_service, test_message, current_user, allow_access
+    ):
         # сообщение, которое не уходило в канал, удаляется только локально
         test_message.channel_msg_id = None
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=test_message)
         chat_service.msg_repo.delete = AsyncMock()
         chat_service.db.commit = AsyncMock()
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender,
+        ):
             mock_manager.send_message_update = AsyncMock()
             sender = MagicMock()
             sender.delete = AsyncMock()
             mock_init_sender.return_value = sender
 
             await chat_service.delete_message(
-                test_message.id, current_user, "+1", uuid.uuid4(), "vk",
+                test_message.id,
+                current_user,
+                "+1",
+                uuid.uuid4(),
+                "vk",
             )
 
         sender.delete.assert_not_called()
         chat_service.msg_repo.delete.assert_awaited_once_with(test_message)
 
     @pytest.mark.asyncio
-    async def test_delete_message_forbidden_for_other_tenant(self, chat_service, test_message, test_conversation, current_user):
+    async def test_delete_message_forbidden_for_other_tenant(
+        self, chat_service, test_message, test_conversation, current_user
+    ):
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=test_message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
         chat_service.tenant_repo.get_all_tenants = AsyncMock(return_value=[])
@@ -415,7 +505,11 @@ class TestChatService:
 
         with pytest.raises(HTTPException) as exc:
             await chat_service.delete_message(
-                test_message.id, current_user, "+1", test_conversation.line_id, "vk",
+                test_message.id,
+                current_user,
+                "+1",
+                test_conversation.line_id,
+                "vk",
             )
         assert exc.value.status_code == 403
 
@@ -452,7 +546,13 @@ class TestChatService:
     @pytest.mark.asyncio
     async def test_create_conversation_restarts_tg_connector(self, chat_service, test_conversation):
         tenant_id = uuid.uuid4()
-        data = MagicMock(line_id=uuid.uuid4(), channel_type="telegram_user", crm_chat_id=None, client_phone="+1", meta={})
+        data = MagicMock(
+            line_id=uuid.uuid4(),
+            channel_type="telegram_user",
+            crm_chat_id=None,
+            client_phone="+1",
+            meta={},
+        )
         chat_service.line_repo.get_by_id = AsyncMock(return_value=MagicMock(tenant_id=tenant_id))
         chat_service.conv_repo.create_conversation = AsyncMock(return_value=test_conversation)
         tg_acc = MagicMock(channel_type=MagicMock(value="telegram_user"), phone="+7999")
@@ -468,8 +568,12 @@ class TestChatService:
         assert mock_client.post.await_count == 2
 
     @pytest.mark.asyncio
-    async def test_create_conversation_forbidden_foreign_line(self, chat_service, test_conversation):
-        data = MagicMock(line_id=uuid.uuid4(), channel_type="vk", crm_chat_id=None, client_phone="+1", meta={})
+    async def test_create_conversation_forbidden_foreign_line(
+        self, chat_service, test_conversation
+    ):
+        data = MagicMock(
+            line_id=uuid.uuid4(), channel_type="vk", crm_chat_id=None, client_phone="+1", meta={}
+        )
         chat_service.tenant_repo.get_all_tenants = AsyncMock(return_value=[])
         chat_service.line_repo.get_by_id = AsyncMock(return_value=MagicMock(tenant_id=uuid.uuid4()))
         chat_service.conv_repo.create_conversation = AsyncMock()
@@ -481,14 +585,21 @@ class TestChatService:
 
     # --- _finalize_message ---
     @pytest.mark.asyncio
-    async def test_finalize_message_success_updates_and_sends_status(self, chat_service, test_message):
+    async def test_finalize_message_success_updates_and_sends_status(
+        self, chat_service, test_message
+    ):
         data = MagicMock(raw_content={}, media=None)
         with patch("app.services.chat_service.manager") as mock_manager:
             mock_manager.send_message_status = AsyncMock()
             await chat_service._finalize_message(
-                message=test_message, conversation_id=uuid.uuid4(), channel_type="vk",
-                data=data, current_user=MagicMock(), success=True,
-                channel_msg_id="ext-2", raw_content={"a": 1},
+                message=test_message,
+                conversation_id=uuid.uuid4(),
+                channel_type="vk",
+                data=data,
+                current_user=MagicMock(),
+                success=True,
+                channel_msg_id="ext-2",
+                raw_content={"a": 1},
             )
         mock_manager.send_message_status.assert_called_once()
 
@@ -498,8 +609,12 @@ class TestChatService:
         with patch("app.services.chat_service.manager") as mock_manager:
             mock_manager.send_message_status = AsyncMock(side_effect=Exception("ws down"))
             await chat_service._finalize_message(
-                message=test_message, conversation_id=uuid.uuid4(), channel_type="vk",
-                data=data, current_user=MagicMock(), success=True,
+                message=test_message,
+                conversation_id=uuid.uuid4(),
+                channel_type="vk",
+                data=data,
+                current_user=MagicMock(),
+                success=True,
             )
         # не должно падать наружу
 
@@ -510,8 +625,12 @@ class TestChatService:
         with patch("app.services.chat_service.manager") as mock_manager:
             mock_manager.send_message_status = AsyncMock()
             await chat_service._finalize_message(
-                message=test_message, conversation_id=uuid.uuid4(), channel_type="vk",
-                data=data, current_user=MagicMock(), success=False,
+                message=test_message,
+                conversation_id=uuid.uuid4(),
+                channel_type="vk",
+                data=data,
+                current_user=MagicMock(),
+                success=False,
                 error=RuntimeError("boom"),
             )
         # при ошибке отправки статус сообщения фиксируется как error
@@ -560,8 +679,11 @@ class TestChatService:
             mock_client_cls.return_value.__aenter__.return_value = mock_client
 
             await chat_service.save_incoming_green(
-                uuid.uuid4(), {"idMessage": "m1"}, media_id=uuid.uuid4(),
-                file_url="http://x/file", mime_type="image/png",
+                uuid.uuid4(),
+                {"idMessage": "m1"},
+                media_id=uuid.uuid4(),
+                file_url="http://x/file",
+                mime_type="image/png",
             )
 
         chat_service.storage.save_file.assert_called_once()
@@ -624,31 +746,43 @@ class TestChatService:
         assert result == {"status": "not_found"}
 
     @pytest.mark.asyncio
-    async def test_save_crm_incoming_success(self, chat_service, test_conversation, test_message, channel_acc):
-        data = MagicMock(line_id=uuid.uuid4(), crm_chat_id="c1", text="hi", raw_content={}, media=[])
+    async def test_save_crm_incoming_success(
+        self, chat_service, test_conversation, test_message, channel_acc
+    ):
+        data = MagicMock(
+            line_id=uuid.uuid4(), crm_chat_id="c1", text="hi", raw_content={}, media=[]
+        )
         test_conversation.channel_type = "vk"
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[test_conversation])
         chat_service.msg_repo.create = AsyncMock(return_value=test_message)
         chat_service.conv_repo.get_channel_acc_by_conversation = AsyncMock(return_value=channel_acc)
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"bot_token": "t"})):
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch("app.services.chat_service.decrypt", return_value=json.dumps({"bot_token": "t"})),
+        ):
             mock_manager.send_new_message = AsyncMock()
             result = await chat_service.save_crm_incoming(data)
 
         assert result == {"status": "ok"}
 
     @pytest.mark.asyncio
-    async def test_save_crm_incoming_telegram_bot_sends(self, chat_service, test_conversation, test_message, channel_acc):
-        data = MagicMock(line_id=uuid.uuid4(), crm_chat_id="c1", text="hi", raw_content={}, media=[])
+    async def test_save_crm_incoming_telegram_bot_sends(
+        self, chat_service, test_conversation, test_message, channel_acc
+    ):
+        data = MagicMock(
+            line_id=uuid.uuid4(), crm_chat_id="c1", text="hi", raw_content={}, media=[]
+        )
         test_conversation.channel_type = "telegram_bot"
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[test_conversation])
         chat_service.msg_repo.create = AsyncMock(return_value=test_message)
         chat_service.conv_repo.get_channel_acc_by_conversation = AsyncMock(return_value=channel_acc)
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"bot_token": "t"})), \
-             patch("app.senders.telegram_bot.TelegramBotSender") as mock_sender_cls:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch("app.services.chat_service.decrypt", return_value=json.dumps({"bot_token": "t"})),
+            patch("app.senders.telegram_bot.TelegramBotSender") as mock_sender_cls,
+        ):
             mock_manager.send_new_message = AsyncMock()
             sender = MagicMock()
             sender.send = AsyncMock()
@@ -661,7 +795,9 @@ class TestChatService:
 
     # --- start_crm_outgoing ---
     @pytest.mark.asyncio
-    async def test_start_crm_outgoing_existing_conv_with_crm_chat_id(self, chat_service, test_conversation):
+    async def test_start_crm_outgoing_existing_conv_with_crm_chat_id(
+        self, chat_service, test_conversation
+    ):
         data = MagicMock(line_id=uuid.uuid4(), client_phone="+1")
         test_conversation.crm_chat_id = "dc_1"
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[test_conversation])
@@ -671,7 +807,9 @@ class TestChatService:
 
     @pytest.mark.asyncio
     async def test_start_crm_outgoing_no_channel_found(self, chat_service, test_conversation):
-        data = MagicMock(line_id=uuid.uuid4(), client_phone="+1", channel_account_id=None, channel_type="vk")
+        data = MagicMock(
+            line_id=uuid.uuid4(), client_phone="+1", channel_account_id=None, channel_type="vk"
+        )
         test_conversation.crm_chat_id = None
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[test_conversation])
         chat_service.ch_acc_repo.get_multi = AsyncMock(return_value=[])
@@ -681,16 +819,24 @@ class TestChatService:
 
     @pytest.mark.asyncio
     async def test_start_crm_outgoing_creates_conv_and_sends(self, chat_service, channel_acc):
-        data = MagicMock(line_id=uuid.uuid4(), client_phone="+1", channel_account_id=None,
-                          channel_type="vk", crm_connection_id="cc1", text="hi")
+        data = MagicMock(
+            line_id=uuid.uuid4(),
+            client_phone="+1",
+            channel_account_id=None,
+            channel_type="vk",
+            crm_connection_id="cc1",
+            text="hi",
+        )
         new_conv = MagicMock(id=uuid.uuid4())
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[])
         chat_service.conv_repo.create = AsyncMock(return_value=new_conv)
         channel_acc.channel_type = "vk"
         chat_service.ch_acc_repo.get_multi = AsyncMock(return_value=[channel_acc])
 
-        with patch("app.services.chat_service.SenderFactory") as mock_factory, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})):
+        with (
+            patch("app.services.chat_service.SenderFactory") as mock_factory,
+            patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})),
+        ):
             sender = MagicMock()
             sender.send = AsyncMock()
             mock_factory.get_sender.return_value = sender
@@ -702,7 +848,9 @@ class TestChatService:
     # --- robot_send ---
     @pytest.mark.asyncio
     async def test_robot_send_no_channel_found(self, chat_service, test_conversation):
-        data = MagicMock(line_id=uuid.uuid4(), client_phone="+1", channel_account_id=None, channel_type="vk")
+        data = MagicMock(
+            line_id=uuid.uuid4(), client_phone="+1", channel_account_id=None, channel_type="vk"
+        )
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[test_conversation])
         chat_service.ch_acc_repo.get_multi = AsyncMock(return_value=[])
 
@@ -710,10 +858,16 @@ class TestChatService:
         assert result == {"error": "Канал не найден"}
 
     @pytest.mark.asyncio
-    async def test_robot_send_success_with_media(self, chat_service, test_conversation, test_message, channel_acc):
+    async def test_robot_send_success_with_media(
+        self, chat_service, test_conversation, test_message, channel_acc
+    ):
         data = MagicMock(
-            line_id=uuid.uuid4(), client_phone="+1", channel_account_id=None,
-            channel_type="vk", crm_connection_id="cc1", text="hi",
+            line_id=uuid.uuid4(),
+            client_phone="+1",
+            channel_account_id=None,
+            channel_type="vk",
+            crm_connection_id="cc1",
+            text="hi",
             media=[{"id": str(uuid.uuid4()), "file_name": "f.png", "mime_type": "image/png"}],
         )
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[test_conversation])
@@ -722,8 +876,10 @@ class TestChatService:
         chat_service.msg_repo.create = AsyncMock(return_value=test_message)
         chat_service.media_repo.create = AsyncMock()
 
-        with patch("app.services.chat_service.SenderFactory") as mock_factory, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})):
+        with (
+            patch("app.services.chat_service.SenderFactory") as mock_factory,
+            patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})),
+        ):
             sender = MagicMock()
             sender.send = AsyncMock()
             mock_factory.get_sender.return_value = sender
@@ -733,10 +889,11 @@ class TestChatService:
         chat_service.media_repo.create.assert_called_once()
         assert result["status"] == "ok"
 
-
-# --- get_messages (полный путь) ---
+    # --- get_messages (полный путь) ---
     @pytest.mark.asyncio
-    async def test_get_messages_full_path_with_media_and_user(self, chat_service, test_conversation, allow_access, current_user):
+    async def test_get_messages_full_path_with_media_and_user(
+        self, chat_service, test_conversation, allow_access, current_user
+    ):
         msg = MagicMock()
         msg.id = 1
         msg.conversation_id = test_conversation.id
@@ -754,59 +911,97 @@ class TestChatService:
         media_item.file_name = "a.png"
         media_item.mime_type = "image/png"
         msg.media = [media_item]
-        msg.__dict__.update({
-            "id": 1, "conversation_id": test_conversation.id, "channel_msg_id": "ext-1",
-            "direction": MessageDirection.inbound, "status": MessageStatus.sent,
-            "text": "hi", "raw_content": {"file_name": "a.png"},
-            "created_at": msg.created_at, "user_id": msg.user_id,
-        })
+        msg.__dict__.update(
+            {
+                "id": 1,
+                "conversation_id": test_conversation.id,
+                "channel_msg_id": "ext-1",
+                "direction": MessageDirection.inbound,
+                "status": MessageStatus.sent,
+                "text": "hi",
+                "raw_content": {"file_name": "a.png"},
+                "created_at": msg.created_at,
+                "user_id": msg.user_id,
+            }
+        )
 
-        chat_service.conv_repo.get_conversation_with_messages = AsyncMock(return_value=test_conversation)
+        chat_service.conv_repo.get_conversation_with_messages = AsyncMock(
+            return_value=test_conversation
+        )
         chat_service.msg_repo.get_conversation_messages = AsyncMock(return_value=[msg])
         chat_service.storage.presigned_url = MagicMock(return_value="http://url")
 
-        result = await chat_service.get_messages(test_conversation.id, uuid.uuid4(), user_id=current_user.id)
+        result = await chat_service.get_messages(
+            test_conversation.id, uuid.uuid4(), user_id=current_user.id
+        )
 
         assert len(result) == 1
         assert result[0].user_email == "u@test.com"
         assert result[0].media[0].file_name == "a.png"
 
     @pytest.mark.asyncio
-    async def test_get_messages_extracts_filename_from_green_payload(self, chat_service, test_conversation, allow_access, current_user):
+    async def test_get_messages_extracts_filename_from_green_payload(
+        self, chat_service, test_conversation, allow_access, current_user
+    ):
         msg = MagicMock()
         msg.user = None
         raw = {"messageData": {"fileMessageData": {"fileName": "green.png"}}}
-        msg.__dict__.update({
-            "id": 1, "conversation_id": test_conversation.id, "channel_msg_id": "ext-2",
-            "direction": MessageDirection.inbound, "status": MessageStatus.sent,
-            "text": None, "raw_content": raw,
-            "created_at": datetime.now(timezone.utc), "user_id": None,
-        })
+        msg.__dict__.update(
+            {
+                "id": 1,
+                "conversation_id": test_conversation.id,
+                "channel_msg_id": "ext-2",
+                "direction": MessageDirection.inbound,
+                "status": MessageStatus.sent,
+                "text": None,
+                "raw_content": raw,
+                "created_at": datetime.now(timezone.utc),
+                "user_id": None,
+            }
+        )
         msg.raw_content = raw
         msg.media = []
 
-        chat_service.conv_repo.get_conversation_with_messages = AsyncMock(return_value=test_conversation)
+        chat_service.conv_repo.get_conversation_with_messages = AsyncMock(
+            return_value=test_conversation
+        )
         chat_service.msg_repo.get_conversation_messages = AsyncMock(return_value=[msg])
 
-        result = await chat_service.get_messages(test_conversation.id, uuid.uuid4(), user_id=current_user.id)
+        result = await chat_service.get_messages(
+            test_conversation.id, uuid.uuid4(), user_id=current_user.id
+        )
 
         assert len(result) == 1
         assert result[0].text is None
 
     # --- get_conversation (happy path) ---
     @pytest.mark.asyncio
-    async def test_get_conversation_happy_path(self, chat_service, test_conversation, allow_access, current_user):
-        test_conversation.__dict__.update({
-            "id": test_conversation.id, "line_id": test_conversation.line_id,
-            "channel_type": "vk", "crm_chat_id": "c1", "client_phone": "+1",
-            "meta": {}, "created_at": datetime.now(timezone.utc),
-            "updated_at": datetime.now(timezone.utc),
-        })
-        chat_service.conv_repo.get_conversation_with_messages = AsyncMock(return_value=test_conversation)
+    async def test_get_conversation_happy_path(
+        self, chat_service, test_conversation, allow_access, current_user
+    ):
+        test_conversation.__dict__.update(
+            {
+                "id": test_conversation.id,
+                "line_id": test_conversation.line_id,
+                "channel_type": "vk",
+                "crm_chat_id": "c1",
+                "client_phone": "+1",
+                "meta": {},
+                "created_at": datetime.now(timezone.utc),
+                "updated_at": datetime.now(timezone.utc),
+            }
+        )
+        chat_service.conv_repo.get_conversation_with_messages = AsyncMock(
+            return_value=test_conversation
+        )
         chat_service.msg_repo.get_conversation_messages = AsyncMock(return_value=[])
-        chat_service.conv_repo.get_line_phone_by_conversation = AsyncMock(return_value="+79990001122")
+        chat_service.conv_repo.get_line_phone_by_conversation = AsyncMock(
+            return_value="+79990001122"
+        )
 
-        result = await chat_service.get_conversation(test_conversation.id, uuid.uuid4(), user_id=current_user.id)
+        result = await chat_service.get_conversation(
+            test_conversation.id, uuid.uuid4(), user_id=current_user.id
+        )
 
         assert result.my_phone == "+79990001122"
         assert result.messages == []
@@ -823,13 +1018,16 @@ class TestChatService:
 
         result = await chat_service._save_uploaded_file(file, media_id)
 
-        chat_service.storage.save_file.assert_called_once_with(b"data", media_id, "a.png", "image/png")
+        chat_service.storage.save_file.assert_called_once_with(
+            b"data", media_id, "a.png", "image/png"
+        )
         assert result == {"id": str(media_id)}
 
-
-# --- _process_queue_outgoing с media ---
+    # --- _process_queue_outgoing с media ---
     @pytest.mark.asyncio
-    async def test_process_queue_outgoing_with_media_refreshes(self, chat_service, test_conversation, current_user):
+    async def test_process_queue_outgoing_with_media_refreshes(
+        self, chat_service, test_conversation, current_user
+    ):
         message = MagicMock()
         message.id = 1
         message.conversation_id = test_conversation.id
@@ -845,8 +1043,10 @@ class TestChatService:
         message.user_full_name = None
 
         data = MagicMock(
-            message_id=message.id, conversation_id=test_conversation.id,
-            phone="+1", media=[{"id": str(uuid.uuid4()), "file_name": "a.png"}],
+            message_id=message.id,
+            conversation_id=test_conversation.id,
+            phone="+1",
+            media=[{"id": str(uuid.uuid4()), "file_name": "a.png"}],
         )
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
@@ -854,8 +1054,10 @@ class TestChatService:
         chat_service.db.refresh = AsyncMock()
         chat_service._finalize_message = AsyncMock()
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender,
+        ):
             mock_manager.send_new_message = AsyncMock()
             sender = MagicMock()
             sender.send = AsyncMock(return_value={"message_id": "x"})
@@ -868,7 +1070,9 @@ class TestChatService:
         chat_service.db.refresh.assert_called_once_with(message, attribute_names=["media"])
 
     @pytest.mark.asyncio
-    async def test_process_queue_outgoing_media_error_rolls_back(self, chat_service, test_conversation, current_user):
+    async def test_process_queue_outgoing_media_error_rolls_back(
+        self, chat_service, test_conversation, current_user
+    ):
         message = MagicMock()
         message.id = 1
         message.conversation_id = test_conversation.id
@@ -884,8 +1088,10 @@ class TestChatService:
         message.user_full_name = None
 
         data = MagicMock(
-            message_id=message.id, conversation_id=test_conversation.id,
-            phone="+1", media=[{"id": str(uuid.uuid4()), "file_name": "a.png"}],
+            message_id=message.id,
+            conversation_id=test_conversation.id,
+            phone="+1",
+            media=[{"id": str(uuid.uuid4()), "file_name": "a.png"}],
         )
         chat_service.msg_repo.get_by_id = AsyncMock(return_value=message)
         chat_service.conv_repo.get_by_id = AsyncMock(return_value=test_conversation)
@@ -895,8 +1101,10 @@ class TestChatService:
         chat_service.db.refresh = AsyncMock()
         chat_service._finalize_message = AsyncMock()
 
-        with patch("app.services.chat_service.manager") as mock_manager, \
-             patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender:
+        with (
+            patch("app.services.chat_service.manager") as mock_manager,
+            patch.object(chat_service, "_init_sender", new=AsyncMock()) as mock_init_sender,
+        ):
             mock_manager.send_new_message = AsyncMock()
             sender = MagicMock()
             sender.send = AsyncMock(return_value={"message_id": "x"})
@@ -928,7 +1136,9 @@ class TestChatService:
         chat_service.storage.save_file = AsyncMock()
 
         await chat_service.save_incoming_green(
-            uuid.uuid4(), {"idMessage": "m1"}, text="hi",
+            uuid.uuid4(),
+            {"idMessage": "m1"},
+            text="hi",
         )
 
         chat_service.storage.save_file.assert_not_called()
@@ -938,8 +1148,12 @@ class TestChatService:
     @pytest.mark.asyncio
     async def test_start_crm_outgoing_uses_channel_account_id(self, chat_service, channel_acc):
         data = MagicMock(
-            line_id=uuid.uuid4(), client_phone="+1", channel_account_id=uuid.uuid4(),
-            channel_type="vk", crm_connection_id="cc1", text="hi",
+            line_id=uuid.uuid4(),
+            client_phone="+1",
+            channel_account_id=uuid.uuid4(),
+            channel_type="vk",
+            crm_connection_id="cc1",
+            text="hi",
         )
         new_conv = MagicMock(id=uuid.uuid4())
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[])
@@ -948,8 +1162,10 @@ class TestChatService:
         chat_service.ch_acc_repo.get_by_id = AsyncMock(return_value=channel_acc)
         chat_service.ch_acc_repo.get_multi = AsyncMock()
 
-        with patch("app.services.chat_service.SenderFactory") as mock_factory, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})):
+        with (
+            patch("app.services.chat_service.SenderFactory") as mock_factory,
+            patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})),
+        ):
             sender = MagicMock()
             sender.send = AsyncMock()
             mock_factory.get_sender.return_value = sender
@@ -961,10 +1177,17 @@ class TestChatService:
 
     # --- robot_send с channel_account_id ---
     @pytest.mark.asyncio
-    async def test_robot_send_uses_channel_account_id(self, chat_service, test_conversation, test_message, channel_acc):
+    async def test_robot_send_uses_channel_account_id(
+        self, chat_service, test_conversation, test_message, channel_acc
+    ):
         data = MagicMock(
-            line_id=uuid.uuid4(), client_phone="+1", channel_account_id=uuid.uuid4(),
-            channel_type="vk", crm_connection_id="cc1", text="hi", media=None,
+            line_id=uuid.uuid4(),
+            client_phone="+1",
+            channel_account_id=uuid.uuid4(),
+            channel_type="vk",
+            crm_connection_id="cc1",
+            text="hi",
+            media=None,
         )
         chat_service.conv_repo.get_multi = AsyncMock(return_value=[test_conversation])
         channel_acc.channel_type = "vk"
@@ -972,8 +1195,10 @@ class TestChatService:
         chat_service.ch_acc_repo.get_multi = AsyncMock()
         chat_service.msg_repo.create = AsyncMock(return_value=test_message)
 
-        with patch("app.services.chat_service.SenderFactory") as mock_factory, \
-             patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})):
+        with (
+            patch("app.services.chat_service.SenderFactory") as mock_factory,
+            patch("app.services.chat_service.decrypt", return_value=json.dumps({"api_token": "t"})),
+        ):
             sender = MagicMock()
             sender.send = AsyncMock()
             mock_factory.get_sender.return_value = sender

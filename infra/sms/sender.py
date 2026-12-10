@@ -1,5 +1,7 @@
 import httpx
+
 from core.config import settings
+
 
 class SMSSender:
     def __init__(self):
@@ -7,14 +9,8 @@ class SMSSender:
         self.url = f"https://api.textbee.dev/api/v1/gateway/devices/{settings.device_id}/send-sms/"
 
     def send(self, to_phone: str, message: str) -> bool:
-        headers = {
-            "x-api-key": settings.apikey,
-            "Content-Type": "application/json"
-        }
-        payload = {
-            "recipients": [to_phone],
-            "message": message
-        }
+        headers = {"x-api-key": settings.apikey, "Content-Type": "application/json"}
+        payload = {"recipients": [to_phone], "message": message}
 
         try:
             with httpx.Client() as client:

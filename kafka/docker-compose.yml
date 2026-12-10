@@ -1,0 +1,49 @@
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.4
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    networks: [dchat_net]
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.4
+    depends_on: [zookeeper]
+    environment:
+      KAFKA_BROKER_ID: "1"
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,INTERNAL://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,INTERNAL://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9093"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    networks: [dchat_net]
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.4.4
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        for t in default-retry main telegram_user_retry telegram_bot_retry \
+          whatsapp_green_retry waba_retry vk_retry crm_events crm_events_dlt; do
+          kafka-topics --bootstrap-server kafka:9093 --create --if-not-exists \
+            --topic $$t --partitions 1 --replication-factor 1
+        done
+        kafka-topics --bootstrap-server kafka:9093 --create --if-not-exists \
+          --topic telegram_bot_outgoing --partitions 3 --replication-factor 1
+        kafka-topics --bootstrap-server kafka:9093 --create --if-not-exists \
+          --topic telegram_bot_incoming --partitions 3 --replication-factor 1
+    networks: [dchat_net]
+
+networks:
+  dchat_net:
+    name: account_dchat_net
+    external: true

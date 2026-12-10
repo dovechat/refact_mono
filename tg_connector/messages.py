@@ -1,8 +1,6 @@
-import os
 import uuid
 from datetime import datetime
-from minio import Minio
-from core.config import settings
+
 from services.storage_service import StorageService
 
 
@@ -23,11 +21,7 @@ async def serialize_message(
         "message": {
             "id": message.id,
             "text": message.text or "",
-            "date": (
-                message.date.isoformat()
-                if isinstance(message.date, datetime)
-                else None
-            ),
+            "date": (message.date.isoformat() if isinstance(message.date, datetime) else None),
             "sender": {
                 "id": getattr(sender, "id", None),
                 "first_name": getattr(sender, "first_name", None),
@@ -35,11 +29,7 @@ async def serialize_message(
                 "username": getattr(sender, "username", None),
             },
             "chat_id": event.chat_id,
-            "grouped_id": (
-                str(message.grouped_id)
-                if message.grouped_id
-                else None
-            ),
+            "grouped_id": (str(message.grouped_id) if message.grouped_id else None),
             "media": await process_media(event),
         },
     }
@@ -54,9 +44,7 @@ async def process_media(event):
     file_bytes = await event.download_media(file=bytes)
 
     filename = (
-        event.message.file.name
-        if event.message.file and event.message.file.name
-        else "unnamed"
+        event.message.file.name if event.message.file and event.message.file.name else "unnamed"
     )
 
     mime_type = (
@@ -81,6 +69,7 @@ async def process_media(event):
             "mime_type": mime_type,
         }
     ]
+
 
 def serialize_edited_message(event, line_id: str, peer_phone: str):
     return {

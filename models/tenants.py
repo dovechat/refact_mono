@@ -1,30 +1,31 @@
-import uuid
 import enum
-from sqlalchemy.dialects.postgresql import UUID
+import uuid
+
 from sqlalchemy import (
-    Column,
-    Integer,
-    BigInteger,
-    String,
     JSON,
+    BigInteger,
+    Boolean,
+    Column,
+    DateTime,
     Enum,
     ForeignKey,
-    DateTime,
-    Boolean,
+    Integer,
+    String,
     UniqueConstraint,
 )
-from sqlalchemy.sql import func
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 
 from core.database import Base
 
 
-class TenantStatus(enum.Enum):
+class TenantStatus(str, enum.Enum):
     active = "active"
     blocked = "blocked"
 
 
-class UserRole(enum.Enum):
+class UserRole(str, enum.Enum):
     admin = "admin"
     user = "user"
     support = "support"
@@ -43,7 +44,7 @@ class PermissionAction(enum.Enum):
     member = "member"
 
 
-class TenantPayment(enum.Enum):
+class TenantPayment(str, enum.Enum):
     acquiring = "acquiring"
     wire = "wire"
 
@@ -79,11 +80,7 @@ class Tenant(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name = Column(String, index=True, nullable=False)
     banking_details = relationship(
-        "BankDetails",
-        backref="tenant",
-        cascade="all, delete-orphan",
-        uselist=False,
-        lazy="joined"
+        "BankDetails", backref="tenant", cascade="all, delete-orphan", uselist=False, lazy="joined"
     )
     locale = Column(String, default="en_US")
     payment = Column(
@@ -108,7 +105,7 @@ class User(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     email = Column(String, unique=True, index=True, nullable=False)
     phone = Column(String, nullable=True, index=True)
-    password_hash = Column(String, nullable=True)
+    password_hash = Column(String, nullable=False)
     role = Column(
         Enum(UserRole, name="userrole"),
         default=UserRole.user,
@@ -122,9 +119,7 @@ class User(Base):
         index=True,
     )
     full_name = Column(String, nullable=True, index=True)
-    created_at = Column(
-        DateTime, server_default=func.now(), nullable=True, index=True
-    )
+    created_at = Column(DateTime, server_default=func.now(), nullable=True, index=True)
     invite_token = Column(String, nullable=True, index=True)
 
 
@@ -147,9 +142,7 @@ class Membership(Base):
     role = Column(String, nullable=False, default="staff")
     is_active = Column(Boolean, default=True, nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("user_id", "tenant_id", name="uq_user_tenant"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "tenant_id", name="uq_user_tenant"),)
 
 
 class RefreshToken(Base):

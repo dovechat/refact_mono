@@ -1,13 +1,16 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-import logging
 import asyncio
+import logging
+
 import jwt
-from core.config import settings
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
 from app.services.websocket_manager import manager
+from core.config import settings
 
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+
 
 async def validate_token(token: str):
     try:
@@ -16,10 +19,11 @@ async def validate_token(token: str):
     except jwt.PyJWTError:
         return None
 
+
 @router.websocket("/chat/{conversation_id}")
 async def websocket_endpoint(
-        websocket: WebSocket,
-        conversation_id: str,
+    websocket: WebSocket,
+    conversation_id: str,
 ):
     await websocket.accept()
 
@@ -41,7 +45,7 @@ async def websocket_endpoint(
         app=websocket.app,
         user_id=str(user.get("sub") or ""),
         tenant_id=str(user.get("tenant_id") or ""),
-        role=user.get("role") or ""
+        role=user.get("member") or "",
     )
     if connected is False:
         return

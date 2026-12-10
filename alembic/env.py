@@ -5,15 +5,9 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-
 from core.config import settings
 from core.database import Base
-from models.tenants import Tenant, User
-from models.lines import Line, ChannelAccount, Instance, InstancePoolEvent
-from models.messages import Conversation, Message, MessageStatusEvent
-from models.billing import Tariff, Payment, BalanceLedger, RobotJob
-from models.notifications import NotificationSettings, NotificationLog
-from models.crm import CrmConnection, CrmDialogLink, CrmAccount, CrmLineConnection
+from models import billing, crm, lines, messages, notifications, tenants  # noqa: F401
 
 # this is the Alembic Config object
 config = context.config

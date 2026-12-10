@@ -25,8 +25,79 @@ services:
     command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8001"]
 
 
+
+
+  incoming-consumer:
+    image: chat:1
+    environment:
+      PYTHONPATH: /mono
+    volumes:
+      - ..:/mono
+    working_dir: /mono/chat
+    env_file:
+      - ../.env
+    networks:
+      - account_dchat_net
+    command: ["python3", "-m", "app.consumers.incoming_consumer"]
+
+  bot-incoming-consumer:
+    image: chat:1
+    environment:
+      PYTHONPATH: /mono
+    volumes:
+      - ..:/mono
+    working_dir: /mono/chat
+    env_file:
+      - ../.env
+    networks:
+      - account_dchat_net
+    command: ["python3", "-m", "app.consumers.bot_incoming_consumer"]
+
+  outgoing-consumer:
+    image: chat:1
+    environment:
+      PYTHONPATH: /mono
+    volumes:
+      - ..:/mono
+    working_dir: /mono/chat
+    env_file:
+      - ../.env
+    networks:
+      - account_dchat_net
+    command: ["python3", "-m", "app.consumers.outgoing_consumer"]
+
+  dlt-consumer:
+    image: chat:1
+    environment:
+      PYTHONPATH: /mono
+    volumes:
+      - ..:/mono
+    working_dir: /mono/chat
+    env_file:
+      - ../.env
+    networks:
+      - account_dchat_net
+    command: ["python3", "-m", "app.consumers.dlt_consumer"]
+
+  retry-consumer:
+    image: chat:1
+    environment:
+      PYTHONPATH: /mono
+      KAFKA_GROUP_ID: retry-consumer-group
+      KAFKA_TOPICS: "telegram_bot_retry,telegram_user_retry,vk_retry,waba_retry,whatsapp_green_retry"
+    volumes:
+      - ..:/mono
+    working_dir: /mono/chat
+    env_file:
+      - ../.env
+    networks:
+      - account_dchat_net
+    command: ["python3", "-m", "app.consumers.outgoing_consumer"]
+
+
+
 # Telegram теперь обслуживается отдельным сервисом tg_connector
-# (см. /opt/dchat/dchat_refact/tg_connector), поэтому сервисы
+# (см. mono/tg_connector), поэтому сервисы
 # telegram-consumer-user / telegram-consumer-bot удалены.
 
 networks:

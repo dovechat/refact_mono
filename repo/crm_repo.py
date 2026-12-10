@@ -1,7 +1,9 @@
 import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from repo.base import BaseRepository
+
 from models.crm import CrmAccount, CrmLineConnection, CrmSettings
+from repo.base import BaseRepository
 
 
 class CrmSettingsRepository(BaseRepository[CrmSettings]):
@@ -46,6 +48,7 @@ class CrmLineConnectionRepository(BaseRepository[CrmLineConnection]):
             limit=1,
         )
         return rows[0] if rows else None
+
 
 class CrmAccountRepository(BaseRepository[CrmAccount]):
     def __init__(self, session):

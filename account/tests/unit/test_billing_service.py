@@ -1,22 +1,21 @@
-import pytest
 import uuid
-from datetime import datetime
 from decimal import Decimal
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
+
+import pytest
 from fastapi import HTTPException
 
-from app.services.billing_service import BillingService
 from app.schemas.billing_schemas import (
-    BalanceResponse,
     BalanceAdjust,
     BalanceLedgerResponse,
+    BalanceResponse,
     BillingHistoryItem,
-    PaymentResponse,
     PaymentStatusUpdate,
     TariffCreate,
+    TariffResponse,
     TariffUpdate,
-    TariffResponse
 )
+from app.services.billing_service import BillingService
 
 
 @pytest.fixture
@@ -98,11 +97,12 @@ def billing_service():
         balance_repo=mock_balance_repo,
         ledger_repo=mock_ledger_repo,
         payment_repo=mock_payment_repo,
-        tariff_repo=mock_tariff_repo
+        tariff_repo=mock_tariff_repo,
     )
 
 
 # === BALANCE TESTS ===
+
 
 @pytest.mark.asyncio
 async def test_get_balance_success(billing_service, mock_balance):
@@ -138,9 +138,7 @@ async def test_adjust_balance_success(billing_service, mock_balance, mock_ledger
     tenant_id = mock_balance.tenant_id
 
     adjustment = BalanceAdjust(
-        amount=Decimal("200.00"),
-        balance_type="main",
-        description="Manual top-up"
+        amount=Decimal("200.00"), balance_type="main", description="Manual top-up"
     )
 
     billing_service.balance_repo.get_by_tenant.return_value = mock_balance
@@ -168,6 +166,7 @@ async def test_get_ledger_history(billing_service, mock_ledger):
 
 
 # === PAYMENT TESTS ===
+
 
 @pytest.mark.asyncio
 async def test_get_payments(billing_service, mock_payment):
@@ -219,6 +218,7 @@ async def test_update_payment_status_not_found(billing_service):
 
 # === TARIFF TESTS ===
 
+
 @pytest.mark.asyncio
 async def test_get_tariffs(billing_service, mock_tariff):
     """Test getting all active tariffs"""
@@ -239,7 +239,7 @@ async def test_create_tariff_success(billing_service, mock_tariff):
         channel_type="telegram_bot",
         period=1,
         price=Decimal("10.00"),
-        is_active=True
+        is_active=True,
     )
 
     billing_service.tariff_repo.create_tariff.return_value = mock_tariff

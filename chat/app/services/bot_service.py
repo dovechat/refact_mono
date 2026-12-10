@@ -1,22 +1,26 @@
-import httpx
+import logging
 import secrets
 import uuid
+
+import httpx
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.kafka_producer import kafka_producer
 from app.repositories.chat_repo import ChatRepository
 from app.repositories.message_repo import MessageRepository
 from app.services import websocket_manager
-from core.config import settings
 from app.services.crm_client import get_crm_client
-from core.metrics import webhook_processing_seconds, webhook_errors_total
+from core.config import settings
+from core.metrics import webhook_errors_total, webhook_processing_seconds
 from infra.utils import decrypt_credentials
 from repo.line_repo import ChannelAccountRepository, LineRepository
 from repo.membership_repo import MembershipRepository
 from repo.message_repo import MediaRepository
 from services.storage_service import StorageService
 
-import logging
 log = logging.getLogger("uvicorn.error")
+
 
 class BotService:
     def __init__(self, db: AsyncSession):
@@ -50,17 +54,23 @@ class BotService:
             filters={"conversation_id": conversation.id, "channel_msg_id": str(message_id)}
         )
         if not messages:
-            log.error(f"_handle_edited_message: message not found chat_id={chat_id} message_id={message_id}")
+            log.error(
+                f"_handle_edited_message: message not found "
+                f"chat_id={chat_id} message_id={message_id}"
+            )
             return {"ok": True}
 
         db_message = messages[0]
         await self.msg_repo.update(db_message, text=text)
 
-        await websocket_manager.manager.send_message_update(str(conversation.id), {
-            "type": "edit",
-            "message_id": str(db_message.id),
-            "text": text,
-        })
+        await websocket_manager.manager.send_message_update(
+            str(conversation.id),
+            {
+                "type": "edit",
+                "message_id": str(db_message.id),
+                "text": text,
+            },
+        )
 
         crm_client = get_crm_client()
         if crm_client:
@@ -77,46 +87,75 @@ class BotService:
 
         return {"ok": True}
 
-
     async def handle_webhook(self, line_id: uuid.UUID, update_data: dict, request):
+        """Проверка secret_token и постановка апдейта в очередь."""
+        try:
+            line = await self.line_repo.get_by_id(line_id)
+            if not line:
+                log.error(f"Line {line_id} not found")
+                return {"ok": False}
+
+            channel_acc = await self.channel_repo.get_by_line_and_type(line_id, "telegram_bot")
+            if not channel_acc:
+                log.error(f"Channel account not found line {line_id}")
+                return {"ok": False}
+            creds = decrypt_credentials(channel_acc.credentials_encrypted)
+            secret_token = request.headers.get("x-telegram-bot-api-secret-token")
+            db_secret_token = creds.get("secret_token") or ""
+            if not db_secret_token:
+                log.error(f"!!! -- ERROR --- secret_token is not configured for line {line_id}")
+                raise HTTPException(status_code=403, detail="Bot secure token is not configured")
+            if not secret_token or not secrets.compare_digest(secret_token, db_secret_token):
+                log.error(f"!!! -- ERROR --- Invalid Telegram secret_token for line {line_id}")
+                raise HTTPException(status_code=403, detail="Bot secure token mismatch")
+
+            message = update_data.get("message") or update_data.get("edited_message") or {}
+            chat_id = (message.get("chat") or {}).get("id")
+            await kafka_producer.send_bot_update(line_id, chat_id or line_id, update_data)
+            return {"ok": True}
+        except HTTPException:
+            raise
+        except Exception as e:
+            log.error(
+                "\n\n !!! --- ERROR --- !!! "
+                "chat/app/services/bot_service.py "
+                f"BotService.handle_webhook enqueue failed e={e}\n\n"
+            )
+            raise HTTPException(status_code=503, detail="Queue unavailable")
+
+    async def process_update(self, line_id: uuid.UUID, update_data: dict):
         """Handle incoming update from Telegram Bot API"""
         # Get line and bot token
-        
+
         # prometheus wrap
         try:
-            with webhook_processing_seconds.labels(channel_type="telegram_bot", event_type="message").time():
+            with webhook_processing_seconds.labels(
+                channel_type="telegram_bot", event_type="message"
+            ).time():
                 line = await self.line_repo.get_by_id(line_id)
                 if not line:
                     log.error(f"Line {line_id} not found")
-                    return {"ok": False}
-        
+                    raise ValueError(f"Line {line_id} not found")
+
                 channel_acc = await self.channel_repo.get_by_line_and_type(line_id, "telegram_bot")
                 if not channel_acc:
                     log.error(f"Channel account not found line {line_id}")
-                    return {"ok": False}
+                    raise ValueError(f"Channel account not found line {line_id}")
                 creds = decrypt_credentials(channel_acc.credentials_encrypted)
-                secret_token = request.headers.get("x-telegram-bot-api-secret-token")
-                db_secret_token = creds.get("secret_token") or ""
-                if not db_secret_token:
-                    log.error(f"!!! -- ERROR --- secret_token is not configured for line {line_id}")
-                    raise HTTPException(status_code=403, detail="Bot secure token is not configured")
-                if not secret_token or not secrets.compare_digest(secret_token, db_secret_token):
-                    log.error(f"!!! -- ERROR --- Invalid Telegram secret_token for line {line_id}")
-                    raise HTTPException(status_code=403, detail="Bot secure token mismatch")
-        
+
                 edited = update_data.get("edited_message")
                 if edited:
                     await self._handle_edited_message(line_id, line, edited)
                     return {"ok": True}
 
                 # Extract message data
-                message = update_data.get("message", {}) or update_data.get("edited_message", {}) 
+                message = update_data.get("message", {}) or update_data.get("edited_message", {})
                 log.info(f"message {message}")
                 chat = message.get("chat", {})
                 log.info(f"chat {chat}")
                 chat_id = chat.get("id")
                 message_id = message.get("message_id")
-        
+
                 # Check if it's a valid message
                 has_media = any(key in message for key in ["photo", "document", "video", "audio"])
                 text = message.get("text") or message.get("caption", "")
@@ -132,9 +171,12 @@ class BotService:
                     tenant_id=line.tenant_id,
                     client_phone=chat.get("username") or str(chat_id),
                 )
-        
-                log.info(f"is_new={is_new} conversation_id={conversation.id} chat_id={chat_id} line_id={line_id}")
-        
+
+                log.info(
+                    f"is_new={is_new} conversation_id={conversation.id} "
+                    f"chat_id={chat_id} line_id={line_id}"
+                )
+
                 # Get bot token from line credentials
                 bot_token = creds["bot_token"]
                 raw_content = update_data
@@ -142,37 +184,51 @@ class BotService:
                 # Process media if present
                 media_id = None
                 if has_media:
-                    media_id, file_name, mime_type, raw_content, file_size = await self._process_media_message(
-                        message, bot_token, raw_content
-                    )
-        
+                    (
+                        media_id,
+                        file_name,
+                        mime_type,
+                        raw_content,
+                        file_size,
+                    ) = await self._process_media_message(message, bot_token, raw_content)
+
                 db_message = await self.msg_repo.create_message(
                     conversation_id=conversation.id,
                     direction="inbound",
                     text=text,
                     channel_msg_id=str(message_id),
                     raw_content=raw_content,
-                    user_id=None
+                    user_id=None,
                 )
                 if media_id:
-                    await self.media_repo.create(message_id=db_message.id, id=media_id, file_name=file_name,
-                                                 mime_type=mime_type)
+                    await self.media_repo.create(
+                        message_id=db_message.id,
+                        id=media_id,
+                        file_name=file_name,
+                        mime_type=mime_type,
+                    )
 
                 log.info(f"db_message {db_message.id}")
-        
+
                 # 8. Send to WebSocket
                 ws_message = {
                     "id": str(db_message.id),
                     "text": text,
                     "direction": "inbound",
                     "created_at": db_message.created_at.isoformat(),
-                    "phone": str(chat_id)
+                    "phone": str(chat_id),
                 }
-        
-        
+
                 if media_id:
-                    ws_message["media"] = [{"id": str(media_id), "file_name": file_name, "mime_type": mime_type, "url": self.storage.presigned_url(media_id)}]
-        
+                    ws_message["media"] = [
+                        {
+                            "id": str(media_id),
+                            "file_name": file_name,
+                            "mime_type": mime_type,
+                            "url": self.storage.presigned_url(media_id),
+                        }
+                    ]
+
                 if is_new:
                     members = await self.membership_repo.get_by_tenant(line.tenant_id)
                     for m in members:
@@ -184,13 +240,12 @@ class BotService:
                                 "channel_type": "telegram_bot",
                                 "client_phone": str(chat_id),
                                 "crm_chat_id": str(chat_id),
-                            }
+                            },
                         )
-        
-        
+
                 await websocket_manager.manager.send_new_message(str(conversation.id), ws_message)
                 log.info("send_new_message done")
-        
+
                 crm_client = get_crm_client()
                 if crm_client:
                     try:
@@ -202,7 +257,16 @@ class BotService:
                             text=text or "",
                             message_id=str(db_message.id),
                             channel_type="telegram_bot",
-                            media=[{"id": str(media_id), "file_name": file_name, "mime_type": mime_type, "file_size": file_size}] if media_id else []
+                            media=[
+                                {
+                                    "id": str(media_id),
+                                    "file_name": file_name,
+                                    "mime_type": mime_type,
+                                    "file_size": file_size,
+                                }
+                            ]
+                            if media_id
+                            else [],
                         )
                     except Exception as e:
                         log.error(f"CRM send_to_crm failed: {e}")
@@ -215,14 +279,14 @@ class BotService:
             log.error(
                 "\n\n !!! --- ERROR --- !!! "
                 "chat/app/services/bot_service.py "
-                "BotService.handle_webhook "
+                "BotService.process_update "
                 f"webhook failed e={e}\n\n"
             )
             webhook_errors_total.labels(channel_type="telegram_bot", status="error").inc()
-            return {"ok": False}
+            raise
 
     async def _process_media_message(
-            self, message: dict, bot_token: str, raw_content: dict
+        self, message: dict, bot_token: str, raw_content: dict
     ) -> tuple[str | None, str | None, str | None, dict | None, int | None]:
         """
         Process media from Telegram message, download and save to S3
@@ -233,7 +297,6 @@ class BotService:
         mime_type = None
         file_size = None
         file_bytes = None
-        
 
         try:
             # Handle photo
@@ -300,18 +363,11 @@ class BotService:
 
         return media_id, file_name, mime_type, raw_content, file_size
 
-
     async def send_message(self, bot_token: str, chat_id: str, text: str):
         """Send message via Telegram Bot API"""
         url = f"{settings.tg_bot_send_url}/bot{bot_token}/sendMessage"
         async with httpx.AsyncClient() as client:
-            response = await client.post(
-                url,
-                json={
-                    "chat_id": chat_id,
-                    "text": text
-                }
-            )
+            response = await client.post(url, json={"chat_id": chat_id, "text": text})
             response.raise_for_status()
             return response.json()
 
@@ -319,6 +375,7 @@ class BotService:
         creds = decrypt_credentials(acc.credentials_encrypted)
         bot_token = creds.get("bot_token")
         import httpx
+
         try:
             async with httpx.AsyncClient(timeout=5) as client:
                 resp = await client.get(f"https://api.telegram.org/bot{bot_token}/getMe")

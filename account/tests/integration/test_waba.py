@@ -1,6 +1,8 @@
 import pytest
 from httpx import AsyncClient
-from app.schemas.line_schemas import ChannelType, SubscriptionPeriod
+
+from app.schemas.line_schemas import SubscriptionPeriod
+from models.lines import ChannelType
 
 
 @pytest.mark.asyncio
@@ -9,14 +11,12 @@ async def test_waba_line_lifecycle(client: AsyncClient, token_with_tenant, test_
     # 1. Создаем линию
     line_data = {
         "name": "Test WABA Line",
-        "channel_type": ChannelType.WABA,
+        "channel_type": ChannelType.waba,
         "subscription_period": SubscriptionPeriod.MONTH,
-        "is_demo": True
+        "is_demo": True,
     }
     response = await client.post(
-        f"/api/v1/tenants/{test_tenant.id}/lines/",
-        json=line_data,
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/", json=line_data, headers=token_with_tenant
     )
     print(response.status_code)
     print(response.text)
@@ -28,7 +28,7 @@ async def test_waba_line_lifecycle(client: AsyncClient, token_with_tenant, test_
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/waba",
         json=waba_data,
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
     assert response.status_code == 200
     assert response.json()["line_id"] == str(line_id)

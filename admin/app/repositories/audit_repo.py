@@ -1,13 +1,14 @@
 """Admin repository for audit log."""
-from uuid import UUID
+
+import enum
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from repo.base import BaseRepository
 from models.tenants import AuditLog
+from repo.base import BaseRepository
 
-import enum
 
 def _serialize(obj):
     if isinstance(obj, dict):
@@ -24,15 +25,15 @@ class AdminAuditRepository(BaseRepository[AuditLog]):
         super().__init__(AuditLog, session)
 
     async def log(
-            self,
-            actor_id: UUID,
-            action: str,
-            resource_type: str,
-            resource_id: UUID | None = None,
-            details: dict | None = None,
-            tenant_id: UUID | None = None,
-            old_state: dict | None = None,
-            ip_address: str | None = None,
+        self,
+        actor_id: UUID,
+        action: str,
+        resource_type: str,
+        resource_id: UUID | None = None,
+        details: dict | None = None,
+        tenant_id: UUID | None = None,
+        old_state: dict | None = None,
+        ip_address: str | None = None,
     ) -> AuditLog:
         return await self.create(
             user_id=actor_id,
@@ -46,16 +47,21 @@ class AdminAuditRepository(BaseRepository[AuditLog]):
         )
 
     async def get_logs(
-            self,
-            *,
-            skip: int = 0,
-            limit: int = 100,
-            user_id: UUID | None = None,
-            entity_type: str | None = None,
-            action: str | None = None,
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        user_id: UUID | None = None,
+        entity_type: str | None = None,
+        action: str | None = None,
     ) -> list[AuditLog]:
         filters: dict[str, Any] = {}
-        if user_id: filters["user_id"] = user_id
-        if entity_type: filters["entity_type"] = f"%{entity_type}%"
-        if action: filters["action"] = f"%{action}%"
-        return await self.get_multi(skip=skip, limit=limit, filters=filters, order_by=[('created_at', 'desc')])
+        if user_id:
+            filters["user_id"] = user_id
+        if entity_type:
+            filters["entity_type"] = f"%{entity_type}%"
+        if action:
+            filters["action"] = f"%{action}%"
+        return await self.get_multi(
+            skip=skip, limit=limit, filters=filters, order_by=[("created_at", "desc")]
+        )

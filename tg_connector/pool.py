@@ -4,29 +4,35 @@ import logging
 import uuid
 from datetime import datetime
 
-from kafka import send_event
+from tg_connector.kafka import send_event
+from tg_connector.messages import (
+    process_media,
+    serialize_deleted_message,
+    serialize_edited_message,
+    serialize_message,
+)
 from telethon import events
+from tg_connector.tg_client import TelegramClientWrapper
 
 from core.config import settings
 from core.database import get_session
 from core.redis import rdb
 from infra.crypto import decrypt
-from models.lines import ChannelAccount, Line, ChannelType, ConnectionStatus, LineStatus
+from models.lines import ChannelType, ConnectionStatus, Line, LineStatus
+import models.billing  # noqa: F401
+import models.crm  # noqa: F401
+import models.messages  # noqa: F401
+import models.notifications  # noqa: F401
+import models.tenants  # noqa: F401
 from repo.conversation_repo import ConversationRepository
 from repo.line_repo import ChannelAccountRepository
-from messages import (
-    serialize_message,
-    serialize_edited_message,
-    serialize_deleted_message,
-)
-from tg_client import TelegramClientWrapper
 
-
-logging.getLogger('telethon').setLevel(logging.DEBUG)
+logging.getLogger("telethon").setLevel(logging.DEBUG)
 log = logging.getLogger("uvicorn.error")
 
 
 CACHE_TTL = 300
+
 
 async def get_known_peers(line_id: str) -> set[str]:
     key = f"known_peers:{line_id}"
@@ -46,10 +52,11 @@ async def get_known_peers(line_id: str) -> set[str]:
         await rdb.expire(key, CACHE_TTL)
     return peers
 
+
 class ChannelConnection:
     def __init__(self, line_id: str, conversation_id: uuid.UUID | None, phone: str):
         self.line_id = line_id
-        self.conversation_id=conversation_id
+        self.conversation_id = conversation_id
         self.phone = phone
         self.client: TelegramClientWrapper | None = None
         self.task: asyncio.Task | None = None
@@ -59,18 +66,12 @@ class ChannelConnection:
 
     async def _load_session_string(self) -> str:
         async with get_session() as db:
-            account = await ChannelAccountRepository(
-                db
-            ).get_by_line_and_type(
+            account = await ChannelAccountRepository(db).get_by_line_and_type(
                 uuid.UUID(self.line_id), ChannelType.telegram_user
             )
             if not account:
-                raise ValueError(
-                    f"No channel_account for line {self.line_id}"
-                )
-            creds = json.loads(
-                decrypt(account.credentials_encrypted["encrypted_data"])
-            )
+                raise ValueError(f"No channel_account for line {self.line_id}")
+            creds = json.loads(decrypt(account.credentials_encrypted["encrypted_data"]))
             log.info(f"\n\n ---- creds {creds} \n\n")
             return creds["session_string"]
 
@@ -82,9 +83,7 @@ class ChannelConnection:
             self._peer_phone_cache = conv.client_phone if conv else ""
         return self._peer_phone_cache
 
-    async def _set_status(
-        self, status: ConnectionStatus, error: str | None = None
-    ):
+    async def _set_status(self, status: ConnectionStatus, error: str | None = None):
         async with get_session() as db:
             repo = ChannelAccountRepository(db)
             account = await repo.get_by_line_and_type(
@@ -101,9 +100,7 @@ class ChannelConnection:
     async def connect(self):
         session_string = await self._load_session_string()
 
-        self.client = TelegramClientWrapper(
-            session_string=session_string
-        )
+        self.client = TelegramClientWrapper(session_string=session_string)
 
         log.info(f"\n\n[pool] CONNECT LINE id={self.line_id}\n\n")
 
@@ -126,10 +123,12 @@ class ChannelConnection:
 
             known_peers = await get_known_peers(self.line_id)
             if sender_phone not in known_peers:
-                log.info(f"[pool] skip: no conversation for phone={sender_phone} line={self.line_id}")
+                log.info(
+                    f"[pool] skip: no conversation for phone={sender_phone} line={self.line_id}"
+                )
                 return
 
-            media_group_id = getattr(event.message, 'grouped_id', None)
+            media_group_id = getattr(event.message, "grouped_id", None)
             if media_group_id:
                 media_group_id = str(media_group_id)
                 media_items = await process_media(event)
@@ -143,7 +142,10 @@ class ChannelConnection:
                 return
 
             payload = await serialize_message(
-                event, self.line_id, None, sender_phone,
+                event,
+                self.line_id,
+                None,
+                sender_phone,
             )
             await send_event("telegram_user_incoming", payload)
 
@@ -154,7 +156,10 @@ class ChannelConnection:
             if not items:
                 return
             payload = await serialize_message(
-                event, self.line_id, None, sender_phone,
+                event,
+                self.line_id,
+                None,
+                sender_phone,
             )
             payload["message"]["media"] = items
             await send_event("telegram_user_incoming", payload)
@@ -185,6 +190,11 @@ class ChannelConnection:
             if event.chat_id:
                 entity = await self.client.get_entity(event.chat_id)
                 sender_phone = (getattr(entity, "phone", "") or "").lstrip("+")
+
+            if not sender_phone:
+                return
+            if sender_phone not in await get_known_peers(self.line_id):
+                return
 
             log.info(f"\n\n  *** telegram_user_message_delete sender_phone={sender_phone}\n\n ")
             await send_event(
@@ -338,12 +348,12 @@ class ConnectionPool:
             for line_id, conn in self.connections.items()
         ]
 
-    
     def get_by_phone(self, phone: str) -> TelegramClientWrapper | None:
         for conn in self.connections.values():
             if conn.phone == phone and conn.client:
                 return conn.client
-    
+
         return None
+
 
 pool = ConnectionPool()

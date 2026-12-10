@@ -1,35 +1,37 @@
 import logging
 from typing import List, Optional
 from uuid import UUID
-from datetime import datetime, timezone
 
-from models.notifications import (
-    NotificationSettings,
-    NotificationLog,
-    NotificationType,
-    NotificationChannel,
-    NotificationStatus,
-)
 from app.repositories.membership_repo import MembershipRepository
 from app.repositories.notification_repo import NotificationRepository
+from models.notifications import (
+    NotificationChannel,
+    NotificationLog,
+    NotificationSettings,
+    NotificationStatus,
+    NotificationType,
+)
 
 
 class NotificationService:
     def __init__(self, repo: NotificationRepository, membership_repo: MembershipRepository):
         self.repo = repo
         self.membership_repo = membership_repo
+
     # ============ NotificationSettings CRUD ============
 
     async def create_settings(
-            self,
-            tenant_id: UUID,
-            user_id: UUID,
-            notification_type: NotificationType,
-            channel: NotificationChannel,
-            target: str,
-            enabled: bool = True,
+        self,
+        tenant_id: UUID,
+        user_id: UUID,
+        notification_type: NotificationType,
+        channel: NotificationChannel,
+        target: str,
+        enabled: bool = True,
     ) -> list[NotificationSettings]:
-        existing = await self.repo.get_settings_by_type_and_channel(tenant_id, notification_type, channel)
+        existing = await self.repo.get_settings_by_type_and_channel(
+            tenant_id, notification_type, channel
+        )
         if existing:
             raise ValueError("Notification settings already exist")
         data = {
@@ -45,19 +47,17 @@ class NotificationService:
         return await self.repo.get_all_settings(tenant_id)
 
     async def get_settings_by_id(
-            self,
-            settings_id: UUID,
-            tenant_id: UUID
+        self, settings_id: UUID, tenant_id: UUID
     ) -> Optional[NotificationSettings]:
         """Получить настройку по ID"""
         return await self.repo.get_settings_by_id(settings_id, tenant_id)
 
     async def update_settings(
-            self,
-            settings_id: UUID,
-            tenant_id: UUID,
-            enabled: Optional[bool] = None,
-            target: Optional[str] = None
+        self,
+        settings_id: UUID,
+        tenant_id: UUID,
+        enabled: Optional[bool] = None,
+        target: Optional[str] = None,
     ) -> NotificationSettings:
         """Обновить настройку уведомлений"""
         settings = await self.repo.get_settings_by_id(settings_id, tenant_id)
@@ -82,11 +82,11 @@ class NotificationService:
     # ============ NotificationLog ============
 
     async def get_notification_history(
-            self,
-            tenant_id: UUID,
-            limit: int = 50,
-            offset: int = 0,
-            notification_type: Optional[NotificationType] = None
+        self,
+        tenant_id: UUID,
+        limit: int = 50,
+        offset: int = 0,
+        notification_type: Optional[NotificationType] = None,
     ) -> List[NotificationLog]:
         """Получить историю уведомлений"""
         return await self.repo.get_logs(tenant_id, limit, offset, notification_type)
@@ -94,10 +94,10 @@ class NotificationService:
     # ============ Отправка уведомлений (заглушка) ============
 
     async def send_notification(
-            self,
-            tenant_id: UUID,
-            notification_type: NotificationType,
-            message: str,
+        self,
+        tenant_id: UUID,
+        notification_type: NotificationType,
+        message: str,
     ) -> List[NotificationLog]:
         """
         Отправить уведомление по всем активным каналам.
@@ -109,7 +109,10 @@ class NotificationService:
 
         if not settings_list:
             # Если нет настроек - просто логируем, но не падаем
-            logging.getLogger("uvicorn.error").info(f"No enabled notification settings for {notification_type.value} in tenant {tenant_id}")
+            logging.getLogger("uvicorn.error").info(
+                f"No enabled notification settings for {notification_type.value} "
+                f"in tenant {tenant_id}"
+            )
             return []
 
         logs = []

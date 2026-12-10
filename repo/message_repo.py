@@ -13,9 +13,7 @@ class MessageRepository(BaseRepository[Message]):
     def __init__(self, session: AsyncSession):
         super().__init__(Message, session)
 
-    async def get_media_ids_by_conversation(
-        self, conversation_id: uuid.UUID
-    ) -> list[str]:
+    async def get_media_ids_by_conversation(self, conversation_id: uuid.UUID) -> list[str]:
         result = await self.session.execute(
             select(Media.id)
             .join(Message, Message.id == Media.message_id)
@@ -24,9 +22,9 @@ class MessageRepository(BaseRepository[Message]):
         return [str(media_id) for media_id in result.scalars().all()]
 
     async def get_message_by_crm_message_id(
-            self,
-            conv_id: str,
-            bx_message_id: str,
+        self,
+        conv_id: str,
+        bx_message_id: str,
     ) -> Message | None:
         query = select(Message).where(
             Message.conversation_id == conv_id,

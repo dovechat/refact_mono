@@ -1,22 +1,22 @@
-import pytest
-import respx
 import httpx
+import respx
 
 from core.config import settings
 from infra.sms.sender import SMSSender
+
 
 @respx.mock
 def test_send_sms_success():
     """Test successful SMS API response using respx"""
     url = f"https://api.textbee.dev/api/v1/gateway/devices/{settings.device_id}/send-sms/"
-    
-    
+
     # Mock the route
     respx.post(url).mock(return_value=httpx.Response(200))
 
     sender = SMSSender()
     result = sender.send(settings.phone, "Hello via httpx!")
     assert result is True
+
 
 @respx.mock
 def test_send_sms_unauthorized():
@@ -28,6 +28,7 @@ def test_send_sms_unauthorized():
     sender = SMSSender()
     result = sender.send(+9881984654358, "Test")
     assert result is False
+
 
 @respx.mock
 def test_send_sms_network_error():
@@ -42,8 +43,9 @@ def test_send_sms_network_error():
 
     assert result is False
 
+
 # uncomment when stage sms send system will be implemented
-'''
+"""
 @pytest.mark.real
 def test_send_sms_real():
     sender = SMSSender()
@@ -53,4 +55,4 @@ def test_send_sms_real():
     success = sender.send(settings.phone, "Real SMS test from code 123!")
 
     assert success is True
-'''
+"""

@@ -1,13 +1,11 @@
 import pytest
-import uuid
 
 
 @pytest.mark.asyncio
 async def test_get_channel_account(client, test_tenant, test_line, token_with_tenant):
     """Test getting channel account via API"""
     response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}/account/",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}/account/", headers=token_with_tenant
     )
 
     # !!! Account might not exist yet, expect 404 or 200
@@ -18,11 +16,12 @@ async def test_get_channel_account(client, test_tenant, test_line, token_with_te
 async def test_update_telegram_bot_credentials(client, test_tenant, token_with_tenant):
     """Test updating Telegram Bot credentials"""
     from tests.conftest import get_test_db
-    from models.lines import ChannelAccount, Line
-    from schemas.line_schemas import ChannelType
+
+    from models.lines import ChannelAccount, ChannelType, Line
 
     async with get_test_db() as session:
         from datetime import datetime, timedelta, timezone
+
         line = Line(
             tenant_id=test_tenant.id,
             name="Test Telegram Bot",
@@ -33,7 +32,7 @@ async def test_update_telegram_bot_credentials(client, test_tenant, token_with_t
 
         account = ChannelAccount(
             line_id=line.id,
-            channel_type=ChannelType.TELEGRAM_BOT.value,
+            channel_type=ChannelType.telegram_bot.value,
             credentials_encrypted={},
             expires_at=datetime.now(timezone.utc) + timedelta(days=30),
         )
@@ -46,9 +45,9 @@ async def test_update_telegram_bot_credentials(client, test_tenant, token_with_t
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/telegram-bot",
         json={
             "bot_token": "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11",
-            "webhook_url": "https://example.com/webhook"
+            "webhook_url": "https://example.com/webhook",
         },
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
     assert response.status_code == 200
     data = response.json()
@@ -67,15 +66,13 @@ async def test_update_wrong_channel_type(client, test_tenant, test_line, token_w
     """Test 400 when trying to update with wrong channel type"""
     response = await client.patch(
         f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}/account/vk",
-        json={
-            "access_token": "vk_token",
-            "group_id": "12345"
-        },
-        headers=token_with_tenant
+        json={"access_token": "vk_token", "group_id": "12345"},
+        headers=token_with_tenant,
     )
 
     # test_line is whatsapp_green, so VK update should fail
     assert response.status_code == 400
+
 
 '''
 @pytest.mark.asyncio
@@ -109,11 +106,10 @@ async def test_update_state(client, test_tenant, test_line, token_with_tenant):
     assert data["state_json"]["webhook_active"] is True
 '''
 
+
 @pytest.mark.asyncio
 async def test_unauthorized_access(client, test_tenant, test_line):
     """Test that endpoints require authentication"""
-    response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}/account/"
-    )
+    response = await client.get(f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}/account/")
 
     assert response.status_code == 403

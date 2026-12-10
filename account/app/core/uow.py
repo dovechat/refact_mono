@@ -1,7 +1,8 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from models.tenants import Membership, Tenant
-from app.repositories.tenant_repo import TenantRepository
+
 from app.repositories.membership_repo import MembershipRepository
+from app.repositories.tenant_repo import TenantRepository
+
 
 class UnitOfWork:
     def __init__(self, session: AsyncSession):
@@ -22,6 +23,7 @@ class UnitOfWork:
 
     async def rollback(self):
         await self.session.rollback()
+
 
 class TenantMembershipUoW(UnitOfWork):
     def __init__(self, session: AsyncSession):

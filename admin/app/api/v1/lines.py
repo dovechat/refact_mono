@@ -1,4 +1,5 @@
 """Admin API: lines management."""
+
 from uuid import UUID
 
 from fastapi import APIRouter, Query
@@ -59,9 +60,7 @@ async def set_line_status(
     Изменить статус линии.
     Используется для принудительной блокировки, разблокировки и т.д.
     """
-    return await service.set_line_status(
-        line_id, request, actor_id=UUID(admin["sub"])
-    )
+    return await service.set_line_status(line_id, request, actor_id=UUID(admin["sub"]))
 
 
 @router.post("/{line_id}/extend", response_model=MessageResponse)
@@ -72,6 +71,4 @@ async def extend_line(
     admin: AdminUser,
 ):
     """Продлить срок действия линии на указанное количество дней."""
-    return await service.extend_line(
-        line_id, request, actor_id=UUID(admin["sub"])
-    )
+    return await service.extend_line(line_id, request, actor_id=UUID(admin["sub"]))

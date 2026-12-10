@@ -4,10 +4,11 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from airflow import DAG
-from airflow.providers.standard.operators.python import PythonOperator
 from airflow.providers.standard.operators.bash import BashOperator
+from airflow.providers.standard.operators.python import PythonOperator
 from minio import Minio
+
+from airflow import DAG
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ MEDIA_BUCKET = "dovechat-media"
 
 def _get_minio_client() -> Minio:
     from core.config import settings
+
     endpoint = settings.s3_internal_url.replace("http://", "").replace("https://", "").rstrip("/")
     return Minio(
         endpoint,
@@ -101,6 +103,7 @@ def cleanup_old_media(**context) -> None:
         return
 
     import shutil
+
     for d in base.iterdir():
         if not d.is_dir():
             continue
@@ -127,10 +130,12 @@ with DAG(
     catchup=False,
     tags=["backup"],
 ) as dag:
-
     dump_db = BashOperator(
         task_id="dump_db",
-        bash_command=f"pg_dump $(echo $DATABASE_URL | sed 's|postgresql+asyncpg://|postgresql://|') | gzip > {DUMP_DIR}/dump_{{{{ ds }}}}.sql.gz",
+        bash_command=(
+            "pg_dump $(echo $DATABASE_URL | sed 's|postgresql+asyncpg://|postgresql://|') "
+            f"| gzip > {DUMP_DIR}/dump_{{{{ ds }}}}.sql.gz"
+        ),
     )
 
     upload_dump = PythonOperator(

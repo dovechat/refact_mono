@@ -1,41 +1,42 @@
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
+
 from fastapi import HTTPException
-from infra.crypto import encrypt
+
 from app.repositories.line_repo import LineRepository
-from repo.instance_repo import InstanceRepository
-from models.billing import LedgerOperationType 
-from repo.billing_repo import BalanceLedgerRepository, BalanceRepository
-from repo.line_repo import ChannelAccountRepository
-from repo.user import UserRepository
 from app.schemas.channel_schemas import ChannelAccountResponse
-from schemas.line_schemas import  ChannelType
 from app.schemas.line_schemas import (
     ChannelCreate,
     ChannelRenew,
     LineCreate,
-    LineUpdate,
-    LineResponse,
     LineListResponse,
-    SubscriptionPeriod
+    LineResponse,
+    LineUpdate,
+    SubscriptionPeriod,
 )
+from infra.crypto import encrypt
+from models.billing import LedgerOperationType
+from models.lines import ChannelType
+from repo.billing_repo import BalanceLedgerRepository, BalanceRepository
+from repo.instance_repo import InstanceRepository
+from repo.line_repo import ChannelAccountRepository
+from repo.user import UserRepository
 from schemas.auth_schemas import UserContext
-
-import logging
 
 log = logging.getLogger("uvicorn.error")
 
 
 class LineService:
     def __init__(
-            self,
-            billing_repo: BalanceRepository,
-            ledger_repo: BalanceLedgerRepository,
-            line_repo: LineRepository,
-            instance_repo: InstanceRepository,
-            channel_account_repo: ChannelAccountRepository,
-            user_repo: UserRepository
+        self,
+        billing_repo: BalanceRepository,
+        ledger_repo: BalanceLedgerRepository,
+        line_repo: LineRepository,
+        instance_repo: InstanceRepository,
+        channel_account_repo: ChannelAccountRepository,
+        user_repo: UserRepository,
     ) -> None:
         self.billing_repo = billing_repo
         self.ledger_repo = ledger_repo
@@ -45,10 +46,10 @@ class LineService:
         self.user_repo = user_repo
 
     def _calculate_expiry(
-            self,
-            period: SubscriptionPeriod,
-            is_demo: bool,
-            user_created_at: datetime,
+        self,
+        period: SubscriptionPeriod,
+        is_demo: bool,
+        user_created_at: datetime,
     ) -> datetime:
         if is_demo:
             return user_created_at + timedelta(days=2)
@@ -57,10 +58,7 @@ class LineService:
         else:
             return datetime.now(timezone.utc) + timedelta(days=365)
 
-    async def _allocate_whatsapp_instance(
-            self,
-            line_id: uuid.UUID
-    ) -> None:
+    async def _allocate_whatsapp_instance(self, line_id: uuid.UUID) -> None:
         """
         Allocate WhatsApp instance from pool according to spec 5.2:
         - Search for free instance
@@ -71,42 +69,44 @@ class LineService:
         instance = await self.instance_repo.get_free_instance()
 
         if not instance:
-            raise HTTPException(status_code=409, detail="No free instances, it needs to buy new one")
-            '''
+            raise HTTPException(
+                status_code=409, detail="No free instances, it needs to buy new one"
+            )
+            """
             external_id = f"wa_instance_{uuid.uuid4().hex[:8]}"
             instance = await self.instance_repo.create_instance(
                 provider="green",
                 external_id=external_id
             )
             log.info(f"Created new WhatsApp instance: {external_id}")
-            '''
+            """
 
         log.info(f"Allocating instance {instance.external_id} to line {line_id}")
 
         await self.instance_repo.allocate_instance(instance, line_id)
 
         creds = {"encrypted_data": encrypt(json.dumps({"instance_id": instance.external_id}))}
-        account = await self.channel_account_repo.get_by_line_and_type(line_id, ChannelType.WHATSAPP_GREEN)
+        account = await self.channel_account_repo.get_by_line_and_type(
+            line_id, ChannelType.whatsapp_green
+        )
         if account:
             await self.channel_account_repo.update_account(
-                account,
-                credentials_encrypted=creds,
-                state_json={"qr_status": "pending"}
+                account, credentials_encrypted=creds, state_json={"qr_status": "pending"}
             )
         else:
             await self.channel_account_repo.create_account(
                 line_id=line_id,
-                channel_type=ChannelType.WHATSAPP_GREEN,
+                channel_type=ChannelType.whatsapp_green,
                 credentials_encrypted=creds,
-                state_json={"qr_status": "pending"}
+                state_json={"qr_status": "pending"},
             )
 
     async def add_channel(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
-            data: ChannelCreate,
-            user: UserContext,
+        self,
+        line_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        data: ChannelCreate,
+        user: UserContext,
     ) -> ChannelAccountResponse:
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
         log.info(f"\n\n LineService.add_channel line {line}")
@@ -124,9 +124,7 @@ class LineService:
             datetime.now(timezone.utc) < user_created_at + timedelta(days=2)
             and await self.channel_account_repo.count_by_tenant(tenant_id) == 0
         )
-        expires_at = self._calculate_expiry(
-            data.subscription_period, is_demo, user_db.created_at
-        )
+        expires_at = self._calculate_expiry(data.subscription_period, is_demo, user_db.created_at)
 
         account = await self.channel_account_repo.create_account(
             line_id=line_id,
@@ -137,7 +135,7 @@ class LineService:
 
         log.info(f"\n\n !!! ---- LineService.add_channel account {account} --- \n\n")
 
-        if data.channel_type == ChannelType.WHATSAPP_GREEN:
+        if data.channel_type == ChannelType.whatsapp_green:
             await self._allocate_whatsapp_instance(line_id)
 
         return ChannelAccountResponse(
@@ -148,10 +146,10 @@ class LineService:
         )
 
     async def renew_channel(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
-            data: ChannelRenew,
+        self,
+        line_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        data: ChannelRenew,
     ) -> ChannelAccountResponse:
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
         if not line:
@@ -177,8 +175,11 @@ class LineService:
 
         now = datetime.now(timezone.utc)
         base = account.expires_at if account.expires_at and account.expires_at > now else now
-        delta = timedelta(days=30) if data.subscription_period == SubscriptionPeriod.MONTH else timedelta(days=365)
-
+        delta = (
+            timedelta(days=30)
+            if data.subscription_period == SubscriptionPeriod.MONTH
+            else timedelta(days=365)
+        )
 
         try:
             await self.line_repo.update_line(
@@ -188,7 +189,6 @@ class LineService:
             )
         except Exception as e:
             log.error(f"\n\n!!!  --- ERROR --- can't update_line {line} {e} --- !!!\n\n")
-
 
         updated = await self.channel_account_repo.update_account(
             account,
@@ -202,11 +202,10 @@ class LineService:
             expires_at=updated.expires_at,
         )
 
-
     async def create_line(
-            self,
-            tenant_id: uuid.UUID,
-            data: LineCreate,
+        self,
+        tenant_id: uuid.UUID,
+        data: LineCreate,
     ) -> LineResponse:
         line = await self.line_repo.create_line(
             tenant_id=tenant_id,
@@ -227,19 +226,23 @@ class LineService:
             if line.connection_state:
                 connection_status = line.connection_state.get("status", "not_connected")
 
-            result.append(LineListResponse.model_validate({
-                **line.__dict__,
-                "days_until_expiry": days_until_expiry,
-                "connection_status": connection_status,
-                "channel_types": [ct for ct in (channel_types or []) if ct is not None],
-            }))
+            result.append(
+                LineListResponse.model_validate(
+                    {
+                        **line.__dict__,
+                        "days_until_expiry": days_until_expiry,
+                        "connection_status": connection_status,
+                        "channel_types": [ct for ct in (channel_types or []) if ct is not None],
+                    }
+                )
+            )
         log.info(f"LinesService.get_lines result {result}")
         return result
 
     async def get_line(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
+        self,
+        line_id: uuid.UUID,
+        tenant_id: uuid.UUID,
     ) -> LineResponse:
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
         if not line:
@@ -248,10 +251,10 @@ class LineService:
         return LineResponse.model_validate(line)
 
     async def update_line(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
-            data: LineUpdate,
+        self,
+        line_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        data: LineUpdate,
     ) -> LineResponse:
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
         if not line:
@@ -266,9 +269,9 @@ class LineService:
         return LineResponse.model_validate(updated_line)
 
     async def delete_line(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
+        self,
+        line_id: uuid.UUID,
+        tenant_id: uuid.UUID,
     ) -> None:
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
         if not line:

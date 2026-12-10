@@ -1,16 +1,17 @@
-import pytest
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
-from datetime import datetime, timezone
 
-from models.notifications import (
-    NotificationSettings,
-    NotificationLog,
-    NotificationType,
-    NotificationChannel,
-    NotificationStatus,
-)
+import pytest
+
 from account.app.services.notification_service import NotificationService
+from models.notifications import (
+    NotificationChannel,
+    NotificationLog,
+    NotificationSettings,
+    NotificationStatus,
+    NotificationType,
+)
 
 
 @pytest.fixture
@@ -96,7 +97,7 @@ class TestNotificationSettingsCreate:
                 notification_type=NotificationType.line_expiration,
                 channel=NotificationChannel.email,
                 target="test@example.com",
-                user_id=uuid4()
+                user_id=uuid4(),
             )
 
         mock_repo.create_settings.assert_not_called()

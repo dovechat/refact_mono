@@ -1,13 +1,9 @@
-import enum
 import uuid
-from pydantic import BaseModel, Field
-from models.messages import MessageDirection
 
-class MessageStatus(str, enum.Enum):
-    sent = "sent"
-    delivered = "delivered"
-    read = "read"
-    error = "error"
+from pydantic import BaseModel, Field
+
+from models.messages import MessageDirection, MessageStatus
+
 
 class MessageCreate(BaseModel):
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
@@ -20,4 +16,4 @@ class MessageCreate(BaseModel):
     text: str | None = None
     media: list[dict] | None = None  # [{"file_name": ..., "mime_type": ...}]
     raw_content: dict | None = None
-    status: MessageStatus = "sent" 
+    status: MessageStatus = "sent"

@@ -3,6 +3,7 @@ import logging
 import aiohttp
 from telethon import TelegramClient
 from telethon.network.connection.tcpmtproxy import ConnectionTcpMTProxyRandomizedIntermediate
+from telethon.network import ConnectionTcpFull
 from telethon.sessions import StringSession
 
 from core.config import settings
@@ -24,11 +25,13 @@ class TelegramClientWrapper:
 
         self.mock_url = "http://telegram-mock:8082"
 
-        self.proxy = (
-            settings.tg_proxy_host,
-            int(settings.tg_proxy_port),
-            settings.tg_proxy_secret,
-        )
+        self.proxy = None
+        if settings.tg_proxy_host and settings.tg_proxy_port:
+            self.proxy = (
+                settings.tg_proxy_host,
+                int(settings.tg_proxy_port),
+                settings.tg_proxy_secret,
+            )
 
     async def __call__(self, request):
         return await self.client(request)
@@ -43,7 +46,9 @@ class TelegramClientWrapper:
             session,
             self.api_id,
             self.api_hash,
-            connection=ConnectionTcpMTProxyRandomizedIntermediate,
+            connection=(
+                ConnectionTcpMTProxyRandomizedIntermediate if self.proxy else ConnectionTcpFull
+            ),
             proxy=self.proxy,
             auto_reconnect=True,
             connection_retries=5,
@@ -70,8 +75,7 @@ class TelegramClientWrapper:
         if self.use_mock:
             async with aiohttp.ClientSession() as session:
                 async with session.post(
-                    f"{self.mock_url}/send_code",
-                    json={"phone": phone}
+                    f"{self.mock_url}/send_code", json={"phone": phone}
                 ) as resp:
                     data = await resp.json()
                     self.phone_code_hash = data["phone_code_hash"]
@@ -89,7 +93,7 @@ class TelegramClientWrapper:
             async with aiohttp.ClientSession() as session:
                 async with session.post(
                     f"{self.mock_url}/check_code",
-                    json={"code": code, "phone": phone, "phone_code_hash": phone_code_hash}
+                    json={"code": code, "phone": phone, "phone_code_hash": phone_code_hash},
                 ) as resp:
                     data = await resp.json()
                     return data["session"]
@@ -98,9 +102,7 @@ class TelegramClientWrapper:
                 raise RuntimeError("Call start_phone first")
 
             await self.client.sign_in(
-                phone=self.phone,
-                code=code,
-                phone_code_hash=self.phone_code_hash
+                phone=self.phone, code=code, phone_code_hash=self.phone_code_hash
             )
             return self.client.session.save()
 
@@ -109,27 +111,24 @@ class TelegramClientWrapper:
 
     async def is_user_authorized(self):
         return await self.client.is_user_authorized()
-        
+
     def is_connected(self):
         return self.client and self.client.is_connected()
-        
+
     async def run_until_disconnected(self):
         await self.client.run_until_disconnected()
-    
+
     async def get_entity(self, *args, **kwargs):
         return await self.client.get_entity(*args, **kwargs)
-    
+
     async def send_file(self, *args, **kwargs):
         return await self.client.send_file(*args, **kwargs)
-    
+
     async def send_message(self, *args, **kwargs):
         return await self.client.send_message(*args, **kwargs)
 
     async def edit_message(self, *args, **kwargs):
         return await self.client.edit_message(*args, **kwargs)
-    
+
     async def delete_messages(self, *args, **kwargs):
         return await self.client.delete_messages(*args, **kwargs)
-
-
-

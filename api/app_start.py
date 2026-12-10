@@ -1,19 +1,27 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse
-import logging
 
 log = logging.getLogger(__name__)
 
 
-def start(title: str, description: str = "", version: str = "0.1.0", server_prefix: str = ""):
+def start(
+    title: str,
+    description: str = "",
+    version: str = "0.1.0",
+    server_prefix: str = "",
+    lifespan=None,
+):
     app = FastAPI(
         title=title,
         description=description,
         version=version,
         docs_url=None,
-        openapi_url="/openapi.json"
+        openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
 
     @app.exception_handler(ValueError)
@@ -34,16 +42,15 @@ def start(title: str, description: str = "", version: str = "0.1.0", server_pref
             if "ctx" in err and "error" in err["ctx"]:
                 err["ctx"] = {"error": str(err["ctx"]["error"])}
             errors.append(err)
-        return JSONResponse(
-            status_code=422,
-            content={"detail": errors}
-        )
+        return JSONResponse(status_code=422, content={"detail": errors})
 
     if server_prefix:
+
         def custom_openapi():
             if app.openapi_schema:
                 return app.openapi_schema
             from fastapi.openapi.utils import get_openapi
+
             schema = get_openapi(
                 title=app.title,
                 version=app.version,
@@ -53,6 +60,7 @@ def start(title: str, description: str = "", version: str = "0.1.0", server_pref
             schema["servers"] = [{"url": server_prefix}]
             app.openapi_schema = schema
             return app.openapi_schema
+
         app.openapi = custom_openapi
 
     @app.get("/docs", include_in_schema=False)

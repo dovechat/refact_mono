@@ -1,0 +1,23 @@
+services:
+  tg-connector:
+    build:
+      context: ..
+      dockerfile: tg_connector/Dockerfile
+    image: tg_connector:1
+    environment:
+      PYTHONPATH: /mono
+    volumes:
+      - ..:/mono
+      - ../.env:/mono/.env
+    working_dir: /mono
+    env_file:
+      - ../.env
+    ports:
+      - "8000:8000"
+    networks:
+      - account_dchat_net
+    command: ["uvicorn", "tg_connector.api:app", "--host", "0.0.0.0", "--port", "8000"]
+
+networks:
+  account_dchat_net:
+    external: true

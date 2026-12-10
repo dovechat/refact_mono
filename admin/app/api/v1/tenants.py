@@ -1,20 +1,21 @@
 """Admin API: tenants management."""
+
 import uuid
 
 from fastapi import APIRouter, Depends, Query
 
 from app.core.dependencies import AdminUser, get_tenant_service
 from app.schemas.admin_schemas import (
+    MessageResponse,
+    SetTenantStatusRequest,
     TenantListResponse,
     TenantOut,
-    SetTenantStatusRequest,
-    MessageResponse,
     UpdateTenantRequest,
 )
 from app.services.tenant_service import AdminTenantService
 
-
 router = APIRouter(prefix="/tenants", tags=["Admin — Tenants"])
+
 
 @router.get("", response_model=TenantListResponse)
 async def list_tenants(
@@ -28,7 +29,10 @@ async def list_tenants(
     locale: str | None = Query(None),
 ):
     return await svc.list_tenants(
-        skip=skip, limit=limit, name=name, status=status,
+        skip=skip,
+        limit=limit,
+        name=name,
+        status=status,
         actor_id=uuid.UUID(admin["sub"]),
         payment=payment,
         locale=locale,

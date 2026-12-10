@@ -1,4 +1,5 @@
 """Base repository with common CRUD operations."""
+
 import uuid
 from typing import Any, Generic, TypeVar
 
@@ -27,17 +28,13 @@ class BaseRepository(Generic[ModelType]):
             return column.ilike(value)
         return column == value
 
-    async def get_by_id(
-        self, id: uuid.UUID, **filters: Any
-    ) -> ModelType | None:
+    async def get_by_id(self, id: uuid.UUID, **filters: Any) -> ModelType | None:
         """Get record by UUID with optional filters."""
         query = select(self.model).where(self.model.id == id)
 
         for key, value in filters.items():
             if hasattr(self.model, key):
-                query = query.where(
-                    self._condition(getattr(self.model, key), value)
-                )
+                query = query.where(self._condition(getattr(self.model, key), value))
 
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
@@ -65,19 +62,15 @@ class BaseRepository(Generic[ModelType]):
                     target = join_model
 
                 if target:
-                    query = query.where(
-                        self._condition(getattr(target, key), value)
-                    )
+                    query = query.where(self._condition(getattr(target, key), value))
 
         if order_by:
-            query = query.order_by(*[
-                (
-                    getattr(self.model, f).desc()
-                    if d == "desc"
-                    else getattr(self.model, f).asc()
-                )
-                for f, d in order_by
-            ])
+            query = query.order_by(
+                *[
+                    (getattr(self.model, f).desc() if d == "desc" else getattr(self.model, f).asc())
+                    for f, d in order_by
+                ]
+            )
 
         result = await self.session.execute(query.offset(skip).limit(limit))
         return list(result.scalars().all())
@@ -88,9 +81,7 @@ class BaseRepository(Generic[ModelType]):
         if filters:
             for key, value in filters.items():
                 if hasattr(self.model, key):
-                    query = query.where(
-                        self._condition(getattr(self.model, key), value)
-                    )
+                    query = query.where(self._condition(getattr(self.model, key), value))
 
         result = await self.session.execute(query)
         return result.scalar_one()

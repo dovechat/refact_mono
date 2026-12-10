@@ -1,16 +1,18 @@
 import json
 import logging
-from fastapi import WebSocket
-from typing import Dict, List
 import uuid
+from typing import Dict, List
+
+from fastapi import WebSocket
+
+from app.repositories.chat_repo import ChatRepository
+from app.repositories.permission_repo import PermissionRepository
 from core.database import get_session
 from core.redis import rdb
 from repo.user import UserRepository
-from app.repositories.chat_repo import ChatRepository
-from app.repositories.permission_repo import PermissionRepository
-
 
 log = logging.getLogger(__name__)
+
 
 class ConnectionManager:
     """Менеджер WS-соединений.
@@ -24,13 +26,13 @@ class ConnectionManager:
         self.tenant_connections: Dict[str, List[WebSocket]] = {}
 
     async def connect(
-            self,
-            websocket: WebSocket,
-            conversation_id: str,
-            app,
-            user_id: str,
-            tenant_id: str,
-            role: str,
+        self,
+        websocket: WebSocket,
+        conversation_id: str,
+        app,
+        user_id: str,
+        tenant_id: str,
+        role: str,
     ) -> bool | None:
         try:
             conv_uuid = uuid.UUID(str(conversation_id))
@@ -55,21 +57,16 @@ class ConnectionManager:
 
             user_repo = UserRepository(db)
             membership = await user_repo.get_membership(
-                user_id=user_uuid,
-                tenant_id=conv.line.tenant_id
+                user_id=user_uuid, tenant_id=conv.line.tenant_id
             )
             if not membership:
                 await websocket.close(code=1008, reason="Access denied")
                 return False
 
             if role != "owner":
-                line_ids = await PermissionRepository(
-                    db
-                ).get_user_line_ids(user_uuid)
+                line_ids = await PermissionRepository(db).get_user_line_ids(user_uuid)
                 if not line_ids or conv.line_id not in line_ids:
-                    await websocket.close(
-                        code=1008, reason="Access denied"
-                    )
+                    await websocket.close(code=1008, reason="Access denied")
                     return False
 
         # Добавляем соединение в список
@@ -101,7 +98,7 @@ class ConnectionManager:
         if tenant_id not in self.tenant_connections:
             self.tenant_connections[tenant_id] = []
         self.tenant_connections[tenant_id].append(websocket)
-    
+
     async def disconnect_tenant(self, tenant_id: str, websocket: WebSocket):
         connections = self.tenant_connections.get(tenant_id)
         if connections:
@@ -109,7 +106,7 @@ class ConnectionManager:
                 connections.remove(websocket)
             if not connections:
                 self.tenant_connections.pop(tenant_id, None)
-    
+
     async def send_new_conversation(self, tenant_id: str, conversation_data: dict):
         tenant_id = str(tenant_id)
         log.info(f"send_new_conversation tenant_id={tenant_id}")

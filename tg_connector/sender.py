@@ -1,7 +1,7 @@
-import httpx
 import logging
 import sys
 from io import BytesIO
+
 from infra.utils import get_file_from_s3
 
 logging.basicConfig(level=logging.DEBUG, format="%(levelname)s: %(message)s", stream=sys.stdout)

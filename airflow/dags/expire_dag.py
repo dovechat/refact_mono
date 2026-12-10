@@ -1,12 +1,13 @@
 """Expire DAG: daily check of channel_accounts past expires_at."""
+
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 
+from airflow import DAG
 from core.config import settings
 from core.database import get_session
 from models.notifications import NotificationSettings  # noqa: F401
@@ -25,7 +26,7 @@ from services.line_service import LineService
 
 log = logging.getLogger("airflow.task")
 
-TG_CONNECTOR_URL = "http://tg-connector:8000"
+TG_CONNECTOR_URL = settings.tg_connector_url
 ERR = "\n\n !!! --- ERROR --- !!! airflow/dags/expire_dag.py"
 
 DEFAULT_ARGS = {
@@ -44,9 +45,7 @@ async def _stop_tg_channel(line_id) -> None:
                 headers={"X-Internal-Token": settings.internal_api_token},
             )
     except Exception as e:
-        log.error(
-            f"{ERR} _stop_tg_channel stop failed line={line_id} e={e}\n\n"
-        )
+        log.error(f"{ERR} _stop_tg_channel stop failed line={line_id} e={e}\n\n")
 
 
 async def _expire_channels(now: datetime) -> None:
@@ -95,9 +94,7 @@ async def _expire_channels(now: datetime) -> None:
 
 
 def expire_channels_task(**context):
-    execution_date = (
-        context.get("logical_date") or datetime.now(timezone.utc)
-    )
+    execution_date = context.get("logical_date") or datetime.now(timezone.utc)
     asyncio.run(_expire_channels(execution_date))
 
 

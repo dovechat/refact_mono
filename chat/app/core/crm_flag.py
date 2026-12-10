@@ -1,4 +1,5 @@
 """Флаг включения CRM (env CRM_ENABLED, по умолчанию выключен)."""
+
 import os
 
 from fastapi import HTTPException, status
@@ -15,4 +16,3 @@ async def require_crm_enabled() -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Not Found",
         )
-

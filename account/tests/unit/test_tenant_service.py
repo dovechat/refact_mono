@@ -1,10 +1,12 @@
-import pytest
 import uuid
 from unittest.mock import AsyncMock, MagicMock
-from fastapi import HTTPException, status
-from models.tenants import Tenant
-from app.services.tenant_services import RequisitsService, TenantCreateService, TenantService
+
+import pytest
+from fastapi import HTTPException
+
 from app.schemas.tenant_schemas import BankDetailsRead, TenantCreate, TenantResponse
+from app.services.tenant_services import RequisitsService, TenantCreateService, TenantService
+from models.tenants import Tenant
 
 
 @pytest.fixture
@@ -16,6 +18,7 @@ def mock_tenant():
         payment="acquiring",
         status="active",
     )
+
 
 @pytest.mark.asyncio
 async def test_create_with_owner_success():
@@ -82,33 +85,28 @@ async def test_update_tenant_success(mock_tenant):
     await service.update_tenant(mock_tenant.id, update_data)
 
     # Match the actual call structure: (tenant_id, user_id, data) as keywords
-    mock_repo.update_tenant.assert_called_once_with(
-        tenant_id=mock_tenant.id, 
-        data=update_data
-    )
+    mock_repo.update_tenant.assert_called_once_with(tenant_id=mock_tenant.id, data=update_data)
+
 
 @pytest.mark.asyncio
 async def test_delete_tenant_api(client, test_tenant, token_with_tenant):
     # Delete the tenant
-    response = await client.delete(
-        f"/api/v1/tenant/{test_tenant.id}", 
-        headers=token_with_tenant
-    )
+    response = await client.delete(f"/api/v1/tenant/{test_tenant.id}", headers=token_with_tenant)
     assert response.status_code == 204
 
     # Verify it is gone
-    get_response = await client.get(
-        f"/api/v1/tenant/{test_tenant.id}", 
-        headers=token_with_tenant
-    )
+    get_response = await client.get(f"/api/v1/tenant/{test_tenant.id}", headers=token_with_tenant)
     assert get_response.status_code == 404
 
 
-@pytest.mark.parametrize("method_name, args", [
-    ("get_tenant", (uuid.uuid4(),)),
-    ("update_tenant", (uuid.uuid4(), {})),
-    ("delete_tenant", (uuid.uuid4(),)),
-])
+@pytest.mark.parametrize(
+    "method_name, args",
+    [
+        ("get_tenant", (uuid.uuid4(),)),
+        ("update_tenant", (uuid.uuid4(), {})),
+        ("delete_tenant", (uuid.uuid4(),)),
+    ],
+)
 @pytest.mark.asyncio
 async def test_tenant_methods_404(method_name, args):
     mock_repo = AsyncMock()
@@ -123,6 +121,7 @@ async def test_tenant_methods_404(method_name, args):
 
 
 # --- bank requisites
+
 
 @pytest.mark.asyncio
 async def test_update_tenant_banking_success(mock_tenant):
@@ -142,7 +141,7 @@ async def test_update_tenant_banking_success(mock_tenant):
         "bic": "044525974",
         "account_number": "40817810000000000000",
         "currency": "RUB",
-        "is_primary": True
+        "is_primary": True,
     }
     mock_repo.update_bank_details.return_value = repo_output
 
@@ -156,8 +155,7 @@ async def test_update_tenant_banking_success(mock_tenant):
     assert isinstance(result, BankDetailsRead)
     assert result.id == repo_output["id"]
     mock_repo.update_bank_details.assert_called_once_with(
-        tenant_id=mock_tenant.id,
-        data=update_data
+        tenant_id=mock_tenant.id, data=update_data
     )
 
 

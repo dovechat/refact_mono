@@ -1,21 +1,23 @@
-
+import logging
 import secrets
 import uuid
-from fastapi import APIRouter, Request, Depends, HTTPException
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
-from core.config import settings
-from app.services.webhook_service import WebhookService
+
 from app.core.dependencies import get_webhook_service
 from app.core.green_token import green_webhook_token
+from app.services.webhook_service import WebhookService
 
-import logging
 log = logging.getLogger("uvicorn.error")
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
 
 def _extract_token(request: Request) -> str:
-    """Токен из заголовков X-Internal-Token / webhookUrlToken (Green API) / Authorization: Bearer."""
+    """Токен из заголовков X-Internal-Token / webhookUrlToken (Green API) /
+    Authorization: Bearer.
+    """
     for header in ("x-internal-token", "webhookurltoken"):
         value = request.headers.get(header, "").strip()
         if value:
@@ -33,13 +35,9 @@ async def whatsapp_green_webhook(
     payload = await request.json()
 
     token = _extract_token(request)
-    instance_id = str(
-        (payload.get("instanceData") or {}).get("idInstance") or ""
-    )
+    instance_id = str((payload.get("instanceData") or {}).get("idInstance") or "")
     expected = green_webhook_token(instance_id)
-    if not token or not expected or not secrets.compare_digest(
-        token, expected
-    ):
+    if not token or not expected or not secrets.compare_digest(token, expected):
         log.error(f"Green webhook: invalid token for line {line_id}")
         raise HTTPException(status_code=403, detail="Invalid Green webhook token")
 
@@ -80,17 +78,13 @@ async def waba_webhook(line_id: uuid.UUID, token: str, request: Request):
     effective_token = header_token or token
     waba_listener = request.app.state.waba_listener
     payload = await request.json()
-    await waba_listener.handle_webhook(
-        str(line_id), effective_token, payload
-    )
+    await waba_listener.handle_webhook(str(line_id), effective_token, payload)
     return {"status": "ok"}
 
 
 @router.post("/vk/{line_id}")
 async def vk_webhook(
-    line_id: uuid.UUID,
-    request: Request,
-    service: WebhookService = Depends(get_webhook_service)
+    line_id: uuid.UUID, request: Request, service: WebhookService = Depends(get_webhook_service)
 ):
     """Receive webhook for VK line"""
     payload = await request.json()

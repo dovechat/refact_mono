@@ -1,11 +1,11 @@
 import json
 import uuid
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 import pytest_asyncio
 from sqlalchemy import select
-
-from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
 
 from app.api.main import app
 from core.database import AsyncSessionLocal
@@ -211,7 +211,6 @@ async def green_account():
 
 
 class TestWebhookTokenVerification:
-
     # --- Telegram bot ---
 
     async def test_tg_bot_webhook_invalid_secret_token_403(self, client, tg_bot_account):

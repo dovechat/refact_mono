@@ -1,39 +1,39 @@
+import logging
 import uuid
 from datetime import datetime, timezone
-from decimal import Decimal
+
 from fastapi import HTTPException
+
 from app.repositories.billing_repo import (
-    BalanceRepository,
     BalanceLedgerRepository,
+    BalanceRepository,
     PaymentRepository,
-    TariffRepository
+    TariffRepository,
 )
 from app.schemas.billing_schemas import (
-    BalanceResponse,
     BalanceAdjust,
     BalanceLedgerResponse,
+    BalanceResponse,
     BillingHistoryItem,
     PaymentCreate,
     PaymentResponse,
     PaymentStatusUpdate,
     TariffCreate,
+    TariffResponse,
     TariffUpdate,
-    TariffResponse
 )
 from models.billing import LedgerOperationType, Payment
-import logging
 
 log = logging.getLogger("uvicorn.error")
 
 
 class BillingService:
-
     def __init__(
-            self,
-            balance_repo: BalanceRepository,
-            ledger_repo: BalanceLedgerRepository,
-            payment_repo: PaymentRepository,
-            tariff_repo: TariffRepository
+        self,
+        balance_repo: BalanceRepository,
+        ledger_repo: BalanceLedgerRepository,
+        payment_repo: PaymentRepository,
+        tariff_repo: TariffRepository,
     ):
         self.balance_repo = balance_repo
         self.ledger_repo = ledger_repo
@@ -51,11 +51,7 @@ class BillingService:
 
         return BalanceResponse.model_validate(balance)
 
-    async def adjust_balance(
-            self,
-            tenant_id: uuid.UUID,
-            data: BalanceAdjust
-    ) -> BalanceResponse:
+    async def adjust_balance(self, tenant_id: uuid.UUID, data: BalanceAdjust) -> BalanceResponse:
         """Manual balance adjustment (admin operation)"""
         balance = await self.balance_repo.get_by_tenant(tenant_id)
 
@@ -64,11 +60,8 @@ class BillingService:
 
         # Adjust balance
         updated_balance = await self.balance_repo.adjust_balance(
-            balance,
-            data.amount,
-            data.balance_type
+            balance, data.amount, data.balance_type
         )
-
 
         # Create ledger entry
         await self.ledger_repo.create_entry(
@@ -76,16 +69,13 @@ class BillingService:
             amount=data.amount,
             balance_type=data.balance_type,
             operation_type="adjustment",
-            description=data.description
+            description=data.description,
         )
 
         return BalanceResponse.model_validate(updated_balance)
 
     async def get_ledger_history(
-            self,
-            tenant_id: uuid.UUID,
-            skip: int = 0,
-            limit: int = 100
+        self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100
     ) -> list[BalanceLedgerResponse]:
         """Get balance ledger history"""
         entries = await self.ledger_repo.get_history(tenant_id, skip, limit)
@@ -101,10 +91,7 @@ class BillingService:
         )
 
     async def get_payments(
-            self,
-            tenant_id: uuid.UUID,
-            skip: int = 0,
-            limit: int = 100
+        self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100
     ) -> list[BillingHistoryItem]:
         window = skip + limit
         payments = await self.payment_repo.get_payments_by_tenant(tenant_id, 0, window)
@@ -112,36 +99,37 @@ class BillingService:
 
         items = []
         for p in payments:
-            items.append(BillingHistoryItem(
-                id=str(p.id),
-                amount=p.amount,
-                created_at=p.created_at,
-                status=p.status,
-                payment_method=p.payment_method,
-                record_type="payment"
-            ))
+            items.append(
+                BillingHistoryItem(
+                    id=str(p.id),
+                    amount=p.amount,
+                    created_at=p.created_at,
+                    status=p.status,
+                    payment_method=p.payment_method,
+                    record_type="payment",
+                )
+            )
         for a in adjustments:
-            items.append(BillingHistoryItem(
-                id=str(a.id),
-                amount=a.amount,
-                created_at=a.created_at,
-                description=a.description,
-                balance_type=a.balance_type,
-                record_type="adjustment"
-            ))
+            items.append(
+                BillingHistoryItem(
+                    id=str(a.id),
+                    amount=a.amount,
+                    created_at=a.created_at,
+                    description=a.description,
+                    balance_type=a.balance_type,
+                    record_type="adjustment",
+                )
+            )
 
         def _sort_key(item: BillingHistoryItem) -> datetime:
             dt = item.created_at or datetime.min
             return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
         items.sort(key=_sort_key, reverse=True)
-        return items[skip: skip + limit]
+        return items[skip : skip + limit]
 
     async def update_payment_status(
-            self,
-            payment_id: uuid.UUID,
-            tenant_id: uuid.UUID,
-            data: PaymentStatusUpdate
+        self, payment_id: uuid.UUID, tenant_id: uuid.UUID, data: PaymentStatusUpdate
     ) -> PaymentResponse:
         """Update payment status manually (admin operation)"""
         payment = await self.payment_repo.get_by_id(payment_id, tenant_id=tenant_id)
@@ -182,15 +170,11 @@ class BillingService:
             channel_type=data.channel_type,
             period=data.period,
             price=data.price,
-            is_active=data.is_active
+            is_active=data.is_active,
         )
         return TariffResponse.model_validate(tariff)
 
-    async def update_tariff(
-            self,
-            tariff_id: uuid.UUID,
-            data: TariffUpdate
-    ) -> TariffResponse:
+    async def update_tariff(self, tariff_id: uuid.UUID, data: TariffUpdate) -> TariffResponse:
         """Update tariff"""
         tariff = await self.tariff_repo.get_by_id(tariff_id)
 

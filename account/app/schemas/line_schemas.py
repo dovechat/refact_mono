@@ -2,22 +2,11 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Dict, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Optional
 
+from pydantic import BaseModel, ConfigDict, Field
 
-class ChannelType(str, Enum):
-    WHATSAPP_GREEN = "whatsapp_green"
-    WABA = "waba"
-    TELEGRAM_USER = "telegram_user"
-    TELEGRAM_BOT = "telegram_bot"
-    VK = "vk"
-
-
-class LineStatus(str, Enum):
-    ACTIVE = "active"
-    DISABLED = "disabled"
-    EXPIRED = "expired"
+from models.lines import ChannelType
 
 
 class ConnectionState(str, Enum):
@@ -35,8 +24,8 @@ class SubscriptionPeriod(str, Enum):
 class ChannelRenew(BaseModel):
     channel_type: ChannelType
     subscription_period: SubscriptionPeriod = SubscriptionPeriod.MONTH
-    amount: Decimal = Decimal('0')
-    
+    amount: Decimal = Decimal("0")
+
 
 class LineCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
@@ -73,7 +62,7 @@ class LineListResponse(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
     name: str
-    channel_types: list[str] = []   
+    channel_types: list[str] = []
     status: str
     is_demo: bool
     expires_at: Optional[datetime] = None

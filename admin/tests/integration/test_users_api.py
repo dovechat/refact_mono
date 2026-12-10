@@ -1,9 +1,7 @@
 """Integration tests for admin users API."""
-import pytest
 
 
 class TestListUsersAPI:
-
     async def test_admin_can_list_users(self, client, admin_headers, admin_user):
         response = await client.get("/api/v1/users", headers=admin_headers)
 
@@ -47,7 +45,6 @@ class TestListUsersAPI:
 
 
 class TestGetUserAPI:
-
     async def test_get_existing_user(self, client, admin_headers, regular_user):
         response = await client.get(
             f"/api/v1/users/{regular_user.id}",
@@ -59,6 +56,7 @@ class TestGetUserAPI:
 
     async def test_get_nonexistent_user(self, client, admin_headers):
         from uuid import uuid4
+
         response = await client.get(
             f"/api/v1/users/{uuid4()}",
             headers=admin_headers,
@@ -68,7 +66,6 @@ class TestGetUserAPI:
 
 
 class TestSetUserStatusAPI:
-
     async def test_block_user(self, client, admin_headers, regular_user):
         response = await client.patch(
             f"/api/v1/users/{regular_user.id}/status",
@@ -99,7 +96,6 @@ class TestSetUserStatusAPI:
 
 
 class TestResetPasswordAPI:
-
     async def test_reset_password(self, client, admin_headers, regular_user):
         response = await client.post(
             f"/api/v1/users/{regular_user.id}/reset-password",

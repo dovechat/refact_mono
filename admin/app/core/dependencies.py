@@ -1,20 +1,15 @@
 """FastAPI dependencies for admin service."""
+
 from typing import Annotated
-from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.config import settings
-from core.database import get_db
 from app.core.uow import AdminUnitOfWork
 from app.repositories.billing_repo import (
-    BalanceLedgerRepository,
-    BalanceRepository,
-    PaymentRepository,
-    TariffRepository
+    TariffRepository,
 )
 from app.services.billing_service import AdminBillingService
 from app.services.instance_service import AdminInstanceService
@@ -24,8 +19,8 @@ from app.services.stats_service import (
     AdminStatsService,
 )
 from app.services.tenant_service import AdminTenantService
-
-
+from core.config import settings
+from core.database import get_db
 
 bearer_scheme = HTTPBearer()
 
@@ -57,6 +52,7 @@ async def get_billing_service(
 ) -> AdminBillingService:
     return AdminBillingService(uow)
 
+
 async def get_line_service(
     uow: AdminUnitOfWork = Depends(get_uow),
 ) -> AdminLineService:
@@ -68,10 +64,12 @@ async def get_tenant_service(
 ) -> AdminTenantService:
     return AdminTenantService(uow)
 
+
 async def get_instance_service(
     uow: AdminUnitOfWork = Depends(get_uow),
 ) -> AdminInstanceService:
     return AdminInstanceService(uow)
+
 
 async def get_stats_service(
     uow: AdminUnitOfWork = Depends(get_uow),

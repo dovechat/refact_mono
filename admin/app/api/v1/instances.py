@@ -1,4 +1,5 @@
 """Admin API: Green API instance pool management."""
+
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -14,8 +15,8 @@ from app.schemas.admin_schemas import (
 )
 from app.services.instance_service import AdminInstanceService
 
-
 router = APIRouter(prefix="/instances", tags=["Admin — Instances"])
+
 
 @router.get("", response_model=InstanceListResponse)
 async def list_instances(
@@ -27,7 +28,10 @@ async def list_instances(
     status: str | None = Query(None, description="idle | allocated | busy | error"),
 ):
     return await service.list_instances(
-        skip=skip, limit=limit, provider=provider, status=status,
+        skip=skip,
+        limit=limit,
+        provider=provider,
+        status=status,
         actor_id=UUID(admin["sub"]),
     )
 
@@ -84,4 +88,6 @@ async def reallocate_instance(
     admin: AdminUser,
     service: AdminInstanceService = Depends(get_instance_service),
 ):
-    return await service.reallocate_instance(instance_id, request.line_id, actor_id=UUID(admin["sub"]))
+    return await service.reallocate_instance(
+        instance_id, request.line_id, actor_id=UUID(admin["sub"])
+    )

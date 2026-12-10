@@ -2,23 +2,23 @@ import asyncio
 import json
 import logging
 import os
-
 from uuid import UUID
+
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
-from core.config import settings
-from core.database import get_session
-from app.services.crm_client import CrmClient, get_crm_client
 from app.core.log_filter import install_log_masking
 from app.schemas.telegram_schemas import IncomingEvent, IncomingMessage
 from app.services.chat_service import ChatService
+from app.services.crm_client import CrmClient, get_crm_client
 from app.services.websocket_manager import manager
-
+from core.config import settings
+from core.database import get_session
 
 log = logging.getLogger(__name__)
 
 DLT_TOPIC = "incoming_dlt"
 MAX_RETRIES = 5
+
 
 async def process_message(
     event_data: dict,
@@ -36,7 +36,6 @@ async def process_message(
         channel_type="telegram_user",
     )
     conversation_id = conversation.id
-
 
     event_type = event_data.get("event_type")
 
@@ -83,7 +82,7 @@ async def process_message(
                 }
             )
 
-            for message in (messages if crm_client else []):
+            for message in messages if crm_client else []:
                 await crm_client.delete_from_crm(
                     line_id=line_id_1,
                     conversation_id=conversation_id,
@@ -91,7 +90,6 @@ async def process_message(
                     message_id=str(message.id),
                     channel_type="telegram_user",
                 )
-
 
         except Exception as e:
             log.error(f"CRM delete_from_crm failed: {e}")
@@ -102,9 +100,7 @@ async def process_message(
         )
         return
 
-
     media = event_data["message"].get("media", [])
-    
 
     message_data = await chat_service.save_incoming_message(
         conversation_id=conversation_id,
@@ -126,11 +122,11 @@ async def process_message(
             media=media,
         )
 
-
     await manager.send_new_message(
         conversation_id,
         message_data.model_dump(mode="json"),
     )
+
 
 async def process_with_retries(
     event_data: dict,
@@ -180,11 +176,14 @@ async def start_consumer(
     topics: list[str] | None = None,
 ):
     consumer = AIOKafkaConsumer(
-        *(topics or [
-            "telegram_user_incoming",
-            "telegram_user_message_edit",
-            "telegram_user_message_delete",
-        ]),
+        *(
+            topics
+            or [
+                "telegram_user_incoming",
+                "telegram_user_message_edit",
+                "telegram_user_message_delete",
+            ]
+        ),
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=group_id,
         value_deserializer=lambda m: json.loads(m.decode("utf-8")),
@@ -203,9 +202,7 @@ async def start_consumer(
             log.info("Incoming consumer started")
             break
         except Exception as e:
-            log.error(
-                f"Failed to connect to Kafka, retrying in 5s: {e}"
-            )
+            log.error(f"Failed to connect to Kafka, retrying in 5s: {e}")
             await asyncio.sleep(5)
 
     try:
@@ -226,6 +223,4 @@ if __name__ == "__main__":
         "incoming-consumer-group",
     )
 
-    asyncio.run(
-        start_consumer(group_id=group_id)
-    )
+    asyncio.run(start_consumer(group_id=group_id))

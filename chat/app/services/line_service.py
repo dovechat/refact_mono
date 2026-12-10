@@ -1,14 +1,16 @@
+import logging
 import uuid
 from typing import List
+
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.line_repo import LineRepository
-from repo.line_repo import ChannelAccountRepository
 from app.repositories.permission_repo import PermissionRepository
+from repo.line_repo import ChannelAccountRepository
 
-import logging
 log = logging.getLogger(__name__)
+
 
 class LineService:
     def __init__(self, db: AsyncSession):
@@ -26,19 +28,16 @@ class LineService:
             if not line_ids:
                 return []
             return await self.line_repo.get_multi(filters={"id": line_ids})
-    
+
     async def get_line_channels(
-            self,
-            line_id: uuid.UUID,
-            user_id: uuid.UUID | None = None,
-            role: str | None = None,
-            tenant_id: uuid.UUID | None = None,
+        self,
+        line_id: uuid.UUID,
+        user_id: uuid.UUID | None = None,
+        role: str | None = None,
+        tenant_id: uuid.UUID | None = None,
     ) -> List:
         """Каналы линии. Доступ проверяется по роли/правам пользователя."""
-        log.info(
-            f"Get channels line_id={line_id} user_id={user_id} "
-            f"role={role}"
-        )
+        log.info(f"Get channels line_id={line_id} user_id={user_id} role={role}")
 
         line = await self.line_repo.get_by_id(line_id)
         if not line:

@@ -1,13 +1,12 @@
 """Admin repository for Green API instance pool."""
-from uuid import UUID
-from typing import Any
 
-from sqlalchemy import select
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from models.lines import Instance, InstancePoolEvent
 from repo.base import BaseRepository
-from models.lines import Instance, InstancePoolEvent, Line
 
 
 class AdminInstanceRepository(BaseRepository[Instance]):
@@ -17,14 +16,15 @@ class AdminInstanceRepository(BaseRepository[Instance]):
         super().__init__(Instance, session)
 
     async def get_all(
-            self,
-            *,
-            skip: int = 0,
-            limit: int = 100,
-            provider: str | None = None,
-            status: str | None = None,
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: str | None = None,
+        status: str | None = None,
     ) -> list[Instance]:
         from models.lines import Line
+
         query = (
             select(Instance, Line.name.label("line_name"))
             .outerjoin(Line, Instance.allocated_to_line_id == Line.id)
@@ -35,7 +35,7 @@ class AdminInstanceRepository(BaseRepository[Instance]):
         rows = result.all()
         items = []
         for inst, line_name in rows:
-            inst.line_name = line_name or '—'
+            inst.line_name = line_name or "—"
             items.append(inst)
         return items
 

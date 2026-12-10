@@ -1,12 +1,12 @@
 """Admin repository for tenants and users."""
-from uuid import UUID
-from typing import Any
 
-from sqlalchemy import select, update
+from typing import Any
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from models.tenants import Tenant, User
 from repo.base import BaseRepository
-from models.tenants import Membership, Tenant, User
 
 
 class AdminTenantRepository(BaseRepository[Tenant]):
@@ -14,6 +14,7 @@ class AdminTenantRepository(BaseRepository[Tenant]):
 
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(Tenant, session)
+
 
 class AdminUserRepository(BaseRepository[User]):
     """Репозиторий пользователей для нужд админки."""
@@ -36,7 +37,7 @@ class AdminUserRepository(BaseRepository[User]):
         if status:
             filters["status"] = status
         if email:
-            filters["email"] = f'%{email}%'
+            filters["email"] = f"%{email}%"
         return await self.get_multi(skip=skip, limit=limit, filters=filters)
 
     async def get_user(self, user_id: UUID) -> User | None:

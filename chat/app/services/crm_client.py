@@ -16,9 +16,7 @@ class CrmClient:
 
     async def _publish(self, action: str, conversation_id: uuid.UUID | str, **fields) -> None:
         try:
-            await kafka_producer.send_crm_event(
-                action, conversation_id, **jsonable_encoder(fields)
-            )
+            await kafka_producer.send_crm_event(action, conversation_id, **jsonable_encoder(fields))
         except Exception as e:
             log.error(f"{action}_to_crm publish failed: {e!r}")
 
@@ -35,9 +33,14 @@ class CrmClient:
         media: list[dict] | None = None,
     ) -> None:
         await self._publish(
-            CRM_ACTION_SEND, conversation_id,
-            line_id=line_id, client_phone=client_phone, client_name=client_name,
-            text=text, message_id=message_id, channel_type=channel_type,
+            CRM_ACTION_SEND,
+            conversation_id,
+            line_id=line_id,
+            client_phone=client_phone,
+            client_name=client_name,
+            text=text,
+            message_id=message_id,
+            channel_type=channel_type,
             media=media or [],
         )
 
@@ -51,8 +54,12 @@ class CrmClient:
         channel_type: str,
     ) -> None:
         await self._publish(
-            CRM_ACTION_EDIT, conversation_id,
-            line_id=line_id, message_id=message_id, text=text, channel_type=channel_type,
+            CRM_ACTION_EDIT,
+            conversation_id,
+            line_id=line_id,
+            message_id=message_id,
+            text=text,
+            channel_type=channel_type,
         )
 
     async def delete_from_crm(
@@ -65,9 +72,12 @@ class CrmClient:
         channel_type: str,
     ) -> None:
         await self._publish(
-            CRM_ACTION_DELETE, conversation_id,
-            line_id=line_id, client_phone=client_phone,
-            message_id=message_id, channel_type=channel_type,
+            CRM_ACTION_DELETE,
+            conversation_id,
+            line_id=line_id,
+            client_phone=client_phone,
+            message_id=message_id,
+            channel_type=channel_type,
         )
 
 

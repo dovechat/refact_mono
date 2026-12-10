@@ -1,4 +1,5 @@
 """Admin API: users management."""
+
 from uuid import UUID
 
 from fastapi import APIRouter, Query
@@ -54,9 +55,7 @@ async def set_user_status(
     admin: AdminUser,
 ):
     """Изменить статус пользователя (active / blocked / pending)."""
-    return await service.set_user_status(
-        user_id, request, actor_id=UUID(admin["sub"])
-    )
+    return await service.set_user_status(user_id, request, actor_id=UUID(admin["sub"]))
 
 
 @router.post("/{user_id}/reset-password", response_model=MessageResponse)
@@ -67,6 +66,4 @@ async def reset_password(
     admin: AdminUser,
 ):
     """Принудительный сброс пароля пользователя."""
-    return await service.reset_password(
-        user_id, request, actor_id=UUID(admin["sub"])
-    )
+    return await service.reset_password(user_id, request, actor_id=UUID(admin["sub"]))

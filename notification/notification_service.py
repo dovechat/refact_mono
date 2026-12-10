@@ -1,4 +1,5 @@
 """NotificationService: email, sms, telegram, internal notifications."""
+
 import html
 import logging
 import uuid
@@ -30,26 +31,21 @@ TEMPLATES = {
         "Продлите подписку в личном кабинете."
     ),
     NotificationType.line_connection_error: lambda ctx: (
-        f"Линия «{ctx['line_name']}» потеряла соединение. "
-        "Проверьте настройки подключения."
+        f"Линия «{ctx['line_name']}» потеряла соединение. Проверьте настройки подключения."
     ),
     NotificationType.line_blocked: lambda ctx: (
-        f"Линия «{ctx['line_name']}» заблокирована "
-        "из-за недостатка средств. Пополните баланс."
+        f"Линия «{ctx['line_name']}» заблокирована из-за недостатка средств. Пополните баланс."
     ),
     NotificationType.low_balance: lambda ctx: (
-        f"Баланс заканчивается. Осталось средств на "
-        f"{ctx['days_left']} дн. Пополните баланс."
+        f"Баланс заканчивается. Осталось средств на {ctx['days_left']} дн. Пополните баланс."
     ),
     NotificationType.payment_success: lambda ctx: (
-        f"Платёж на сумму {ctx['amount']} успешно зачислен. "
-        f"Текущий баланс: {ctx['balance']}."
+        f"Платёж на сумму {ctx['amount']} успешно зачислен. Текущий баланс: {ctx['balance']}."
     ),
 }
 
 
 class NotificationService:
-
     def __init__(
         self,
         settings_repo: NotificationSettingsRepository,
@@ -66,9 +62,7 @@ class NotificationService:
         notification_type: NotificationType,
         context: dict[str, Any],
     ) -> None:
-        enabled = await self.settings_repo.get_enabled(
-            tenant_id, notification_type
-        )
+        enabled = await self.settings_repo.get_enabled(tenant_id, notification_type)
         if not enabled:
             return
 
@@ -94,23 +88,12 @@ class NotificationService:
                         # запись в лог, фронт сам подтянет
                         ok = True
 
-                status = (
-                    NotificationStatus.sent
-                    if ok
-                    else NotificationStatus.failed
-                )
-                sent_at = (
-                    datetime.now(timezone.utc).replace(tzinfo=None)
-                    if ok
-                    else None
-                )
-                await self.log_repo.update_status(
-                    log_entry, status=status, sent_at=sent_at
-                )
+                status = NotificationStatus.sent if ok else NotificationStatus.failed
+                sent_at = datetime.now(timezone.utc).replace(tzinfo=None) if ok else None
+                await self.log_repo.update_status(log_entry, status=status, sent_at=sent_at)
             except Exception as e:
                 log.error(
-                    f"{ERR} NotificationService.send failed "
-                    f"channel={setting.channel} e={e}\n\n"
+                    f"{ERR} NotificationService.send failed channel={setting.channel} e={e}\n\n"
                 )
                 await self.log_repo.update_status(
                     log_entry,
@@ -143,14 +126,11 @@ class NotificationService:
                 return response.status_code == 200
         except Exception as e:
             log.error(
-                f"{ERR} NotificationService._send_telegram "
-                f"request failed e={type(e).__name__}\n\n"
+                f"{ERR} NotificationService._send_telegram request failed e={type(e).__name__}\n\n"
             )
             return False
 
-    async def notify_line_blocked(
-        self, tenant_id: uuid.UUID, line_name: str
-    ) -> None:
+    async def notify_line_blocked(self, tenant_id: uuid.UUID, line_name: str) -> None:
         await self.send(
             tenant_id=tenant_id,
             notification_type=NotificationType.line_blocked,

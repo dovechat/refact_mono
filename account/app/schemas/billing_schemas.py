@@ -2,13 +2,15 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
 
+from pydantic import BaseModel, ConfigDict, Field
 
 # === BALANCE SCHEMAS ===
 
+
 class BalanceResponse(BaseModel):
     """Current balance for tenant"""
+
     model_config = ConfigDict(from_attributes=True)
 
     tenant_id: uuid.UUID
@@ -19,6 +21,7 @@ class BalanceResponse(BaseModel):
 
 class BalanceAdjust(BaseModel):
     """Manual balance adjustment by admin"""
+
     amount: Decimal = Field(..., description="Positive for credit, negative for debit")
     balance_type: Literal["main", "bonus"] = Field("main", description="main or bonus")
     description: str = Field(..., min_length=1, max_length=500)
@@ -26,8 +29,10 @@ class BalanceAdjust(BaseModel):
 
 # === LEDGER SCHEMAS ===
 
+
 class BalanceLedgerResponse(BaseModel):
     """Single ledger entry"""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -47,6 +52,7 @@ class PaymentCreate(BaseModel):
 
 class PaymentResponse(BaseModel):
     """Payment history entry"""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -71,17 +77,22 @@ class BillingHistoryItem(BaseModel):
     balance_type: Optional[str] = None
     # общее
     record_type: str  # 'payment' | 'adjustment'
-    
+
 
 class PaymentStatusUpdate(BaseModel):
     """Update payment status manually"""
-    status: Literal["paid", "failed", "pending", "refunded"] = Field(..., description="paid, failed, pending, refunded")
+
+    status: Literal["paid", "failed", "pending", "refunded"] = Field(
+        ..., description="paid, failed, pending, refunded"
+    )
 
 
 # === TARIFF SCHEMAS ===
 
+
 class TariffCreate(BaseModel):
     """Create new tariff"""
+
     name: str = Field(..., description="name of the tariff")
     channel_type: str = Field(..., description="whatsapp_green, telegram_bot, etc")
     period: int = Field(..., description="number of days")
@@ -91,6 +102,7 @@ class TariffCreate(BaseModel):
 
 class TariffUpdate(BaseModel):
     """Update tariff"""
+
     name: str | None = None
     channel_type: str | None = None
     period_days: int | None = Field(None, ge=1)
@@ -100,6 +112,7 @@ class TariffUpdate(BaseModel):
 
 class TariffResponse(BaseModel):
     """Tariff info"""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID

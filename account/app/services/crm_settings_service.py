@@ -1,9 +1,11 @@
 import uuid
+
 from fastapi import HTTPException
+
 from app.schemas.crm_settings_schemas import CrmSettingsRead
-from infra.crypto import decrypt, encrypt
+from infra.crypto import encrypt
+from models.crm import CrmSettings
 from repo.crm_repo import CrmAccountRepository, CrmSettingsRepository
-from models.crm import CrmAccount, CrmSettings
 
 
 class CrmSettingsService:
@@ -18,13 +20,17 @@ class CrmSettingsService:
             result = CrmSettingsRead.model_validate(settings)
         else:
             result = CrmSettingsRead(no_deal_action="nothing", auto_create_contact=True)
-        return result.model_copy(update={
-            "bitrix_client_id_set": bool(account and account.bitrix_client_id_enc),
-            "bitrix_client_secret_set": bool(account and account.bitrix_client_secret_enc),
-        })
+        return result.model_copy(
+            update={
+                "bitrix_client_id_set": bool(account and account.bitrix_client_id_enc),
+                "bitrix_client_secret_set": bool(account and account.bitrix_client_secret_enc),
+            }
+        )
 
     async def upsert(self, tenant_id: uuid.UUID, **data) -> CrmSettings:
-        secrets = {k: data.pop(k) for k in list(data) if k in ("bitrix_client_id", "bitrix_client_secret")}
+        secrets = {
+            k: data.pop(k) for k in list(data) if k in ("bitrix_client_id", "bitrix_client_secret")
+        }
         if secrets:
             await self.upsert_account(tenant_id, **secrets)
         existing = await self.settings_repo.get_by_tenant(tenant_id)

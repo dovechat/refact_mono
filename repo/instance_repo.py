@@ -20,21 +20,15 @@ class InstanceRepository(BaseRepository[Instance]):
             last_cleanup_at=datetime.utcnow(),
         )
 
-    async def get_instance_by_line(
-        self, line_id: uuid.UUID
-    ) -> Instance | None:
-        result = await self.get_multi(
-            filters={"allocated_to_line_id": line_id}
-        )
+    async def get_instance_by_line(self, line_id: uuid.UUID) -> Instance | None:
+        result = await self.get_multi(filters={"allocated_to_line_id": line_id})
         return result[0] if result else None
 
     async def get_by_external_id(self, external_id: str) -> Instance | None:
         result = await self.get_multi(filters={"external_id": external_id})
         return result[0] if result else None
 
-    async def get_or_create_by_external_id(
-        self, provider: Provider, external_id: str
-    ) -> Instance:
+    async def get_or_create_by_external_id(self, provider: Provider, external_id: str) -> Instance:
         instance = await self.get_by_external_id(external_id)
         if not instance:
             instance = Instance(
@@ -46,17 +40,13 @@ class InstanceRepository(BaseRepository[Instance]):
             await self.session.flush()
         return instance
 
-    async def update_by_line(
-        self, line_id: uuid.UUID, external_id: str
-    ) -> Instance | None:
+    async def update_by_line(self, line_id: uuid.UUID, external_id: str) -> Instance | None:
         instance = await self.get_instance_by_line(line_id)
         if not instance:
             return None
         return await self.update(instance, external_id=external_id)
 
-    async def get_free_instance(
-        self, provider: Provider = Provider.green
-    ) -> Instance | None:
+    async def get_free_instance(self, provider: Provider = Provider.green) -> Instance | None:
         query = (
             select(Instance)
             .where(
@@ -71,16 +61,18 @@ class InstanceRepository(BaseRepository[Instance]):
         return result.scalar_one_or_none()
 
     async def get_line_by_instance_id(self, instance_id: str) -> Line | None:
-        query = select(Line).join(
-            Instance,
-            Instance.allocated_to_line_id == Line.id,
-        ).where(Instance.external_id == instance_id)
+        query = (
+            select(Line)
+            .join(
+                Instance,
+                Instance.allocated_to_line_id == Line.id,
+            )
+            .where(Instance.external_id == instance_id)
+        )
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
-    async def allocate_instance(
-        self, instance: Instance, line_id: uuid.UUID
-    ) -> None:
+    async def allocate_instance(self, instance: Instance, line_id: uuid.UUID) -> None:
         instance.allocated_to_line_id = line_id
         instance.status = InstanceStatus.busy
         await self.update(instance)

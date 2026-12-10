@@ -1,4 +1,5 @@
 """Billing repository: Balance, BalanceLedger, Tariff."""
+
 import logging
 import uuid
 from datetime import date
@@ -14,22 +15,17 @@ log = logging.getLogger("uvicorn.error")
 
 
 class BalanceRepository(BaseRepository[Balance]):
-
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(Balance, session)
 
-    async def get_by_tenant(
-        self, tenant_id: uuid.UUID, for_update: bool = False
-    ) -> Balance | None:
+    async def get_by_tenant(self, tenant_id: uuid.UUID, for_update: bool = False) -> Balance | None:
         query = select(Balance).where(Balance.tenant_id == tenant_id)
         if for_update:
             query = query.with_for_update()
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_or_create(
-        self, tenant_id: uuid.UUID, for_update: bool = False
-    ) -> Balance:
+    async def get_or_create(self, tenant_id: uuid.UUID, for_update: bool = False) -> Balance:
         balance = await self.get_by_tenant(tenant_id, for_update)
         if not balance:
             balance = Balance(
@@ -78,13 +74,10 @@ class BalanceRepository(BaseRepository[Balance]):
 
 
 class BalanceLedgerRepository(BaseRepository[BalanceLedger]):
-
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(BalanceLedger, session)
 
-    async def charge_exists(
-        self, line_id: uuid.UUID, period_date: date
-    ) -> bool:
+    async def charge_exists(self, line_id: uuid.UUID, period_date: date) -> bool:
         """Idempotency check: already charged for this date?"""
         result = await self.session.execute(
             select(func.count())
@@ -131,13 +124,10 @@ class BalanceLedgerRepository(BaseRepository[BalanceLedger]):
 
 
 class TariffRepository(BaseRepository[Tariff]):
-
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(Tariff, session)
 
-    async def get_active_by_channel_type(
-        self, channel_type: str
-    ) -> Tariff | None:
+    async def get_active_by_channel_type(self, channel_type: str) -> Tariff | None:
         result = await self.session.execute(
             select(Tariff)
             .where(Tariff.channel_type == channel_type)
@@ -146,10 +136,8 @@ class TariffRepository(BaseRepository[Tariff]):
         )
         return result.scalar_one_or_none()
 
-    async def get_daily_cost_by_tenant(
-        self, tenant_id: uuid.UUID
-    ) -> Decimal:
-        from models.lines import Line, LineStatus, ChannelAccount
+    async def get_daily_cost_by_tenant(self, tenant_id: uuid.UUID) -> Decimal:
+        from models.lines import ChannelAccount, Line, LineStatus
 
         stmt = (
             select(
@@ -160,8 +148,7 @@ class TariffRepository(BaseRepository[Tariff]):
             )
             .join(
                 ChannelAccount,
-                func.cast(ChannelAccount.channel_type, String)
-                == Tariff.channel_type,
+                func.cast(ChannelAccount.channel_type, String) == Tariff.channel_type,
             )
             .join(Line, Line.id == ChannelAccount.line_id)
             .where(

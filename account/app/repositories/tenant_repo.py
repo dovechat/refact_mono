@@ -1,19 +1,17 @@
 """Repository for working with tasks"""
-import uuid
-
-from datetime import datetime
-from typing import Optional
-
-from sqlalchemy import func, select, and_
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from models.tenants import BankDetails, Membership, Tenant
-from app.schemas.tenant_schemas import BankDetailsRUUpdate, TenantCreate, Tenant as TenandPD
-from repo.base import BaseRepository
-
 
 import logging
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.schemas.tenant_schemas import BankDetailsRUUpdate, TenantCreate
+from models.tenants import BankDetails, Membership, Tenant
+from repo.base import BaseRepository
+
 log = logging.getLogger("uvicorn.error")
+
 
 class TenantRepository(BaseRepository[Tenant]):
     """Repository for working with tenants"""
@@ -26,15 +24,10 @@ class TenantRepository(BaseRepository[Tenant]):
         data: TenantCreate,
     ) -> Tenant:
         """Create new tenant"""
-        return await self.create(
-            **data.model_dump()
-        )
+        return await self.create(**data.model_dump())
 
     async def get_all_tenants(
-            self,
-            user_id: uuid.UUID,
-            skip: int = 0,
-            limit: int = 100
+        self, user_id: uuid.UUID, skip: int = 0, limit: int = 100
     ) -> list[Tenant]:
         """Get all tenants for user via Membership association."""
         return await self.get_multi(
@@ -42,18 +35,18 @@ class TenantRepository(BaseRepository[Tenant]):
             limit=limit,
             filters={"user_id": user_id, "is_active": True},
             join_model=Membership,
-            order_by=[('name', 'asc')]
+            order_by=[("name", "asc")],
         )
 
     async def get_all_tenants_with_member_counts(
-            self,
-            user_id: uuid.UUID,
-            skip: int = 0,
-            limit: int = 100,
+        self,
+        user_id: uuid.UUID,
+        skip: int = 0,
+        limit: int = 100,
     ) -> list[tuple[Tenant, int]]:
         member_count_sq = (
             select(Membership.tenant_id, func.count(Membership.id).label("cnt"))
-            .where(Membership.role != 'owner')
+            .where(Membership.role != "owner")
             .group_by(Membership.tenant_id)
             .subquery()
         )
@@ -69,7 +62,6 @@ class TenantRepository(BaseRepository[Tenant]):
         result = await self.session.execute(query)
         return result.all()
 
-
     async def get_tenant_by_id(self, tenant_id: uuid.UUID) -> Tenant | None:
         """Get tenant by ID and owner"""
         return await self.get_by_id(tenant_id)
@@ -80,10 +72,7 @@ class TenantRepository(BaseRepository[Tenant]):
         tenant = await self.get_by_id(tenant_id)
         if not tenant:
             return None
-        return await self.update(
-            tenant,
-            **data
-        )
+        return await self.update(tenant, **data)
 
     async def delete_tenant(self, tenant_id: uuid.UUID) -> bool:
         """Delete tenant using BaseRepository logic"""
@@ -99,15 +88,12 @@ class RequisitsRepository(BaseRepository[BankDetails]):
         super().__init__(BankDetails, session)
 
     async def update_bank_details(
-            self,
-            tenant_id: uuid.UUID,
-            data: BankDetailsRUUpdate,
+        self,
+        tenant_id: uuid.UUID,
+        data: BankDetailsRUUpdate,
     ) -> BankDetails:
         # Use get_multi to find record by tenant_id instead of primary key
-        existing_records = await self.get_multi(
-            filters={"tenant_id": tenant_id},
-            limit=1
-        )
+        existing_records = await self.get_multi(filters={"tenant_id": tenant_id}, limit=1)
         requisites = existing_records[0] if existing_records else None
 
         # Handle data conversion and strip user_id to prevent TypeError
@@ -118,7 +104,4 @@ class RequisitsRepository(BaseRepository[BankDetails]):
             return await self.update(requisites, **update_data)
 
         # Create new entry specifically linked to the tenant
-        return await self.create(
-            **update_data,
-            tenant_id=tenant_id
-        )
+        return await self.create(**update_data, tenant_id=tenant_id)

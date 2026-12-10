@@ -1,4 +1,5 @@
 """Токен вебхука Green для одного инстанса (HMAC от серверного секрета)."""
+
 import hashlib
 import hmac
 

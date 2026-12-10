@@ -2,21 +2,14 @@
 
 import re
 import uuid
-
 from enum import Enum
-from typing import Annotated, Optional
-from pydantic import AfterValidator, BaseModel, EmailStr, Field
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, model_validator
+
+from models.tenants import UserRole
 
 LowerEmail = Annotated[EmailStr, AfterValidator(str.lower)]
-
-
-class UserRole(str, Enum):
-    """User roles in organization"""
-
-    OWNER = "owner"
-    ADMIN = "admin"
-    SUPPORT = "support"
-    USER = "user"
 
 
 class TokenType(str, Enum):
@@ -71,21 +64,21 @@ class UserContext(BaseModel):
 
     def is_owner(self) -> bool:
         """Check if user is admin or owner"""
-        return self.role == UserRole.OWNER
+        return self.role == UserRole.owner
 
     def is_admin(self) -> bool:
         """Check if user is manager, admin or owner"""
-        return self.role in [UserRole.OWNER, UserRole.ADMIN]
+        return self.role in [UserRole.owner, UserRole.admin]
 
     def is_manager(self) -> bool:
         """Check if user is manager, admin or owner"""
-        return self.role in [UserRole.OWNER, UserRole.ADMIN, UserRole.SUPPORT]
+        return self.role in [UserRole.owner, UserRole.admin, UserRole.support]
 
-    def can_modify_resource(self, resource_owner_id: int) -> bool:
+    def can_modify_resource(self, resource_owner_id: uuid.UUID) -> bool:
         """Check resource modification permissions"""
         if self.is_manager():
             return True
-        return self.user_id == resource_owner_id
+        return self.id == resource_owner_id
 
 
 def validate_phone(v: str) -> str:
@@ -95,17 +88,21 @@ def validate_phone(v: str) -> str:
         raise ValueError("Phone must start with + followed by 7-15 digits")
     return clean
 
+
 PhoneStr = Annotated[str, AfterValidator(validate_phone)]
+
 
 class RegisterBase(BaseModel):
     """Base registration"""
+
     email: LowerEmail
     phone: PhoneStr
-    
+
 
 class RegisterRequest(RegisterBase):
     """Registration request"""
-    ifsms: bool 
+
+    ifsms: bool
 
 
 class SetPasswordRequest(BaseModel):
@@ -114,18 +111,41 @@ class SetPasswordRequest(BaseModel):
 
 class InviteAcceptRequest(BaseModel):
     """Принять приглашение: токен из ссылки и новый пароль"""
+
     token: str
     password: str = Field(..., min_length=8)
 
 
 class RegisterDB(RegisterBase):
     """Registration data for insert into database"""
-    password_hash: str | None = None
+
+    password_hash: str
 
 
 class UpdateMeRequest(BaseModel):
     full_name: str | None = None
     phone: str | None = None
+
+
+class PasswordForgotRequest(BaseModel):
+    """Запрос кода сброса пароля"""
+
+    email: LowerEmail
+
+
+class PasswordResetRequest(BaseModel):
+    """Смена пароля по коду из письма"""
+
+    email: LowerEmail
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=72)
+    password_confirm: str
+
+    @model_validator(mode="after")
+    def passwords_match(self) -> "PasswordResetRequest":
+        if self.new_password != self.password_confirm:
+            raise ValueError("Passwords do not match")
+        return self
 
 
 class ChangePasswordRequest(BaseModel):

@@ -1,10 +1,13 @@
-from pydantic import BaseModel, ConfigDict
+from typing import Literal
 from uuid import UUID
-from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict
+
 
 class MemberCreate(BaseModel):
     email: str
     role: Literal["admin", "member"]
+
 
 class MemberResponse(BaseModel):
     id: UUID
@@ -15,10 +18,12 @@ class MemberResponse(BaseModel):
     email: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
+
 class LinePermissionCreate(BaseModel):
     user_id: UUID
     line_id: UUID
     action: Literal["owner", "member"] = "member"
+
 
 class LinePermissionResponse(BaseModel):
     user_id: UUID

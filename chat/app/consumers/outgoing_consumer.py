@@ -1,22 +1,25 @@
-import json
-import os
 import asyncio
+import json
 import logging
+import os
 import uuid
+
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
-from core.config import settings
+
 from app.core.log_filter import install_log_masking
+from app.schemas.chat_schemas import MessageCreate
 from app.services.chat_service import ChatService
 from app.services.crm_client import CrmClient, get_crm_client
-from app.services.chat_service import ChatService
-from app.schemas.chat_schemas import MessageCreate, MessageDirection, MessageStatus
+from core.config import settings
+from core.database import get_session
+from models.messages import MessageDirection, MessageStatus
 from schemas.auth_schemas import UserContext
-
 
 log = logging.getLogger(__name__)
 
 DLT_TOPIC = "outgoing_dlt"
 MAX_RETRIES = 5
+
 
 async def process_message(
     event_data: dict,
@@ -59,7 +62,10 @@ async def process_message(
     if message_id:
         existing = await chat_service.msg_repo.get_by_id(message_id)
         if existing and existing.channel_msg_id:
-            log.info(f"outgoing_consumer: message {message_id} already sent (channel_msg_id={existing.channel_msg_id}), skip")
+            log.info(
+                f"outgoing_consumer: message {message_id} already sent "
+                f"(channel_msg_id={existing.channel_msg_id}), skip"
+            )
             return
 
     media = event_data.get("media", [])
@@ -72,7 +78,7 @@ async def process_message(
         status=MessageStatus.sent,
         media=media,
         message_id=event_data.get("message_id"),
-        template=event_data.get("template")
+        template=event_data.get("template"),
     )
     current_user = UserContext(
         id=uuid.UUID(event_data["user_id"]),
@@ -84,9 +90,9 @@ async def process_message(
 
 
 async def process_with_retries(
-        event_data: dict,
-        channel_type: str,
-        max_retries: int = MAX_RETRIES,
+    event_data: dict,
+    channel_type: str,
+    max_retries: int = MAX_RETRIES,
 ) -> tuple[bool, Exception | None]:
     """Попытки отправки сообщения в канал.
 
@@ -103,7 +109,9 @@ async def process_with_retries(
             return True, None
         except Exception as e:
             last_error = e
-            log.error(f"Send failed channel_type={channel_type} attempt={attempt}: {e}", exc_info=True)
+            log.error(
+                f"Send failed channel_type={channel_type} attempt={attempt}: {e}", exc_info=True
+            )
             await asyncio.sleep(1)
     return False, last_error
 
@@ -127,18 +135,20 @@ async def handle_message(consumer, dlt_producer, message) -> None:
         await consumer.commit()
 
 
-async def start_consumer(group_id: str = "outgoing-consumer-group", topics: list[str] | None = None):
+async def start_consumer(
+    group_id: str = "outgoing-consumer-group", topics: list[str] | None = None
+):
     consumer = AIOKafkaConsumer(
         *(topics or settings.TOPICS),
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=group_id,
-        value_deserializer=lambda m: json.loads(m.decode('utf-8')),
-        auto_offset_reset='earliest',
+        value_deserializer=lambda m: json.loads(m.decode("utf-8")),
+        auto_offset_reset="earliest",
         enable_auto_commit=False,
     )
     dlt_producer = AIOKafkaProducer(
         bootstrap_servers=settings.kafka_bootstrap_servers,
-        value_serializer=lambda v: json.dumps(v).encode('utf-8'),
+        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
     )
 
     while True:

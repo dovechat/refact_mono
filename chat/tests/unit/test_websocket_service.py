@@ -21,6 +21,7 @@ def make_result(conversation):
 
 # ---------- subscribe_to_conversation ----------
 
+
 @pytest.mark.asyncio
 async def test_subscribe_success_adds_user():
     service, db = make_service()
@@ -56,6 +57,7 @@ async def test_subscribe_not_found_raises_valueerror():
 
 
 # ---------- save_message ----------
+
 
 @pytest.mark.asyncio
 async def test_save_message_not_found_raises_valueerror():
@@ -109,6 +111,7 @@ async def test_save_message_success_persists_and_returns_dict():
 
 # ---------- get_subscribed_users ----------
 
+
 @pytest.mark.asyncio
 async def test_get_subscribed_users_returns_list():
     service, _ = make_service()
@@ -129,6 +132,7 @@ async def test_get_subscribed_users_unknown_conversation_returns_empty():
 
 
 # ---------- unsubscribe_from_conversation ----------
+
 
 @pytest.mark.asyncio
 async def test_unsubscribe_removes_user_and_key_when_empty():

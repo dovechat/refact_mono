@@ -4,46 +4,29 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.lines import ChannelAccount, Line, LineStatus
+from models.lines import ChannelAccount, ChannelType, Line, LineStatus
 from repo.base import BaseRepository
-from schemas.line_schemas import ChannelType
 
 
 class LineRepository(BaseRepository[Line]):
-
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(Line, session)
 
     async def get_lines_by_tenant(
-            self,
-            tenant_id: uuid.UUID,
-            skip: int = 0,
-            limit: int = 100
+        self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100
     ) -> list[Line]:
-        return await self.get_multi(
-            skip=skip,
-            limit=limit,
-            filters={"tenant_id": tenant_id}
-        )
+        return await self.get_multi(skip=skip, limit=limit, filters={"tenant_id": tenant_id})
 
-    async def get_line_by_id(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID
-    ) -> Line | None:
+    async def get_line_by_id(self, line_id: uuid.UUID, tenant_id: uuid.UUID) -> Line | None:
         return await self.get_by_id(line_id, tenant_id=tenant_id)
 
     async def get_active_lines(self) -> list[Line]:
         result = await self.session.execute(
-            select(Line).where(
-                Line.status.in_([LineStatus.active, LineStatus.expired])
-            )
+            select(Line).where(Line.status.in_([LineStatus.active, LineStatus.expired]))
         )
         return list(result.scalars().all())
 
-    async def update_connection_state(
-        self, line_id: uuid.UUID, state: dict
-    ) -> None:
+    async def update_connection_state(self, line_id: uuid.UUID, state: dict) -> None:
         line = await self.get_by_id(line_id)
         if line:
             await self.update(line, connection_state=state)
@@ -57,7 +40,6 @@ class LineRepository(BaseRepository[Line]):
 
 
 class ChannelAccountRepository(BaseRepository[ChannelAccount]):
-
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(ChannelAccount, session)
 
@@ -71,15 +53,15 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
         return result.scalar_one()
 
     async def create_account(
-            self,
-            line_id: uuid.UUID,
-            channel_type: ChannelType,
-            credentials_encrypted: dict,
-            expires_at: datetime | None = None,
-            phone: str | None = None,
-            session_string: str | None = None,
-            bot_token: str | None = None,
-            state_json: dict | None = None
+        self,
+        line_id: uuid.UUID,
+        channel_type: ChannelType,
+        credentials_encrypted: dict,
+        expires_at: datetime | None = None,
+        phone: str | None = None,
+        session_string: str | None = None,
+        bot_token: str | None = None,
+        state_json: dict | None = None,
     ) -> ChannelAccount:
         return await self.create(
             line_id=line_id,
@@ -93,22 +75,16 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
             connection_status="connected",
         )
 
-    async def get_by_line(
-            self,
-            line_id: uuid.UUID
-    ) -> list[ChannelAccount]:
+    async def get_by_line(self, line_id: uuid.UUID) -> list[ChannelAccount]:
         return await self.get_multi(
             filters={"line_id": line_id},
         )
 
     async def get_by_line_and_type(
-            self,
-            line_id: uuid.UUID,
-            channel_type: ChannelType
+        self, line_id: uuid.UUID, channel_type: ChannelType
     ) -> ChannelAccount | None:
         existing = await self.get_multi(
-            filters={"line_id": line_id, "channel_type": channel_type},
-            limit=1
+            filters={"line_id": line_id, "channel_type": channel_type}, limit=1
         )
         return existing[0] if existing else None
 
@@ -121,12 +97,12 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
         return await self.update(account, **data)
 
     async def update_connection_status(
-            self,
-            line_id: uuid.UUID,
-            status: str,
-            channel_type: ChannelType,
-            connection_error: str | None = None,
-            phone: str | None = None
+        self,
+        line_id: uuid.UUID,
+        status: str,
+        channel_type: ChannelType,
+        connection_error: str | None = None,
+        phone: str | None = None,
     ) -> None:
         account = await self.get_by_line_and_type(line_id, channel_type)
         if account:
@@ -147,9 +123,7 @@ class ChannelAccountRepository(BaseRepository[ChannelAccount]):
         )
         return result.scalars().all()
 
-    async def get_one_per_channel_type(
-        self, channel_type: str | None = None
-    ):
+    async def get_one_per_channel_type(self, channel_type: str | None = None):
         from models.messages import Conversation
 
         query = (

@@ -1,8 +1,9 @@
 import asyncio
 import json
 import logging
-from core.redis import rdb
+
 from app.services.websocket_manager import manager
+from core.redis import rdb
 
 log = logging.getLogger(__name__)
 
@@ -24,10 +25,7 @@ async def _resilient_listen(pubsub):
 async def redis_subscriber():
     pubsub = rdb.pubsub()
     await pubsub.psubscribe(
-        "ws:new_message:*", 
-        "ws:message_status:*", 
-        "ws:message_update:*",
-        "ws:new_conversation:*"
+        "ws:new_message:*", "ws:message_status:*", "ws:message_update:*", "ws:new_conversation:*"
     )
     log.info("Redis subscriber started")
     async for message in _resilient_listen(pubsub):

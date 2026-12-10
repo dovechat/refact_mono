@@ -3,6 +3,7 @@
 Call install_log_masking() once at service start. Every log record is masked
 before any handler formats it, including exception tracebacks.
 """
+
 import logging
 import re
 import traceback

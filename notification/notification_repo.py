@@ -1,21 +1,21 @@
 """NotificationRepository — CRUD for NotificationSettings and NotificationLog."""
+
 import uuid
 from datetime import datetime
-from sqlalchemy import update
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.notifications import (
-    NotificationSettings,
-    NotificationLog,
-    NotificationType,
     NotificationChannel,
+    NotificationLog,
+    NotificationSettings,
     NotificationStatus,
+    NotificationType,
 )
 from repo.base import BaseRepository
 
 
 class NotificationSettingsRepository(BaseRepository[NotificationSettings]):
-
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(NotificationSettings, session)
 
@@ -37,7 +37,6 @@ class NotificationSettingsRepository(BaseRepository[NotificationSettings]):
 
 
 class NotificationLogRepository(BaseRepository[NotificationLog]):
-
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(NotificationLog, session)
 
@@ -59,11 +58,11 @@ class NotificationLogRepository(BaseRepository[NotificationLog]):
         )
 
     async def update_status(
-            self,
-            log_entry: NotificationLog,
-            status: NotificationStatus,
-            error_message: str | None = None,
-            sent_at: datetime | None = None,
+        self,
+        log_entry: NotificationLog,
+        status: NotificationStatus,
+        error_message: str | None = None,
+        sent_at: datetime | None = None,
     ) -> None:
         await self.update(
             log_entry,

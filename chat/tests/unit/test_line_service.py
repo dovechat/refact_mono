@@ -18,6 +18,7 @@ def make_service():
 
 # ---------- get_user_lines ----------
 
+
 @pytest.mark.asyncio
 async def test_get_user_lines_owner_returns_all_tenant_lines():
     service = make_service()
@@ -59,6 +60,7 @@ async def test_get_user_lines_member_with_permissions():
 
 # ---------- get_line_channels ----------
 
+
 @pytest.mark.asyncio
 async def test_get_line_channels_returns_channels():
     service = make_service()
@@ -79,7 +81,9 @@ async def test_get_line_channels_returns_channels():
 async def test_get_line_channels_empty():
     service = make_service()
     line_id = uuid.uuid4()
-    service.line_repo.get_by_id = AsyncMock(return_value=MagicMock(id=line_id, tenant_id=uuid.uuid4()))
+    service.line_repo.get_by_id = AsyncMock(
+        return_value=MagicMock(id=line_id, tenant_id=uuid.uuid4())
+    )
     service.permission_repo.get_user_line_ids = AsyncMock(return_value=[line_id])
     service.channel_repo.get_multi = AsyncMock(return_value=[])
 
@@ -92,7 +96,9 @@ async def test_get_line_channels_empty():
 async def test_get_line_channels_forbidden_for_foreign_member():
     service = make_service()
     line_id = uuid.uuid4()
-    service.line_repo.get_by_id = AsyncMock(return_value=MagicMock(id=line_id, tenant_id=uuid.uuid4()))
+    service.line_repo.get_by_id = AsyncMock(
+        return_value=MagicMock(id=line_id, tenant_id=uuid.uuid4())
+    )
     service.permission_repo.get_user_line_ids = AsyncMock(return_value=[])
 
     with pytest.raises(HTTPException) as exc:
@@ -106,11 +112,16 @@ async def test_get_line_channels_forbidden_for_foreign_member():
 async def test_get_line_channels_forbidden_for_foreign_owner():
     service = make_service()
     line_id = uuid.uuid4()
-    service.line_repo.get_by_id = AsyncMock(return_value=MagicMock(id=line_id, tenant_id=uuid.uuid4()))
+    service.line_repo.get_by_id = AsyncMock(
+        return_value=MagicMock(id=line_id, tenant_id=uuid.uuid4())
+    )
 
     with pytest.raises(HTTPException) as exc:
         await service.get_line_channels(
-            line_id, user_id=uuid.uuid4(), role="owner", tenant_id=uuid.uuid4(),
+            line_id,
+            user_id=uuid.uuid4(),
+            role="owner",
+            tenant_id=uuid.uuid4(),
         )
 
     assert exc.value.status_code == 403

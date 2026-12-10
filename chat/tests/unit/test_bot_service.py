@@ -2,9 +2,9 @@ import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
-from fastapi import HTTPException
 
 import pytest
+from fastapi import HTTPException
 
 from app.services.bot_service import BotService
 
@@ -15,6 +15,7 @@ def make_service():
     db.commit = AsyncMock()
     db.flush = AsyncMock()
     service = BotService(db)
+    service.line_repo = AsyncMock()
     service.channel_repo = AsyncMock()
     service.conv_repo = AsyncMock()
     service.msg_repo = AsyncMock()
@@ -39,10 +40,53 @@ def make_db_message():
 
 # ---------- handle_webhook ----------
 
+
+@pytest.mark.asyncio
+@patch("app.services.bot_service.kafka_producer")
+@patch("app.services.bot_service.decrypt_credentials")
+async def test_handle_webhook_enqueues_update(mock_decrypt, mock_producer):
+    service = make_service()
+    line = make_line()
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
+    mock_decrypt.return_value = {"secret_token": "s"}
+    mock_producer.send_bot_update = AsyncMock()
+    request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
+    update_data = {"message": {"chat": {"id": 123}, "message_id": 5, "text": "hi"}}
+
+    result = await service.handle_webhook(line.id, update_data, request)
+
+    assert result == {"ok": True}
+    mock_producer.send_bot_update.assert_awaited_once_with(line.id, 123, update_data)
+    service.msg_repo.create_message.assert_not_called()
+
+
+@pytest.mark.asyncio
+@patch("app.services.bot_service.kafka_producer")
+@patch("app.services.bot_service.decrypt_credentials")
+async def test_handle_webhook_queue_unavailable_503(mock_decrypt, mock_producer):
+    service = make_service()
+    line = make_line()
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
+    mock_decrypt.return_value = {"secret_token": "s"}
+    mock_producer.send_bot_update = AsyncMock(side_effect=Exception("boom"))
+    request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.handle_webhook(line.id, {"message": {"chat": {"id": 1}}}, request)
+
+    assert exc_info.value.status_code == 503
+
+
 @pytest.mark.asyncio
 async def test_handle_webhook_line_not_found():
     service = make_service()
-    service.db.get = AsyncMock(return_value=None)
+    service.line_repo.get_by_id = AsyncMock(return_value=None)
     result = await service.handle_webhook(uuid.uuid4(), {}, MagicMock(headers={}))
     assert result == {"ok": False}
 
@@ -52,8 +96,10 @@ async def test_handle_webhook_line_not_found():
 async def test_handle_webhook_invalid_secret_token(mock_decrypt):
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"secret_token": "expected"}
     request = MagicMock(headers={"x-telegram-bot-api-secret-token": "wrong"})
     with pytest.raises(HTTPException) as exc_info:
@@ -68,8 +114,10 @@ async def test_handle_webhook_missing_secret_token_in_credentials_403(mock_decry
     # в credentials нет secret_token -> сравнение None != None раньше проходило
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"bot_token": "t"}
     request = MagicMock(headers={"x-telegram-bot-api-secret-token": "anything"})
     with pytest.raises(HTTPException) as exc_info:
@@ -80,30 +128,34 @@ async def test_handle_webhook_missing_secret_token_in_credentials_403(mock_decry
 
 @pytest.mark.asyncio
 @patch("app.services.bot_service.decrypt_credentials")
-async def test_handle_webhook_edited_message_delegates(mock_decrypt):
+async def test_process_update_edited_message_delegates(mock_decrypt):
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"secret_token": "s"}
-    request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
     edited = {"chat": {"id": 1}, "message_id": 2, "text": "hi"}
-    with patch.object(service, "_handle_edited_message", new=AsyncMock(return_value={"ok": True})) as mock_edit:
-        result = await service.handle_webhook(line.id, {"edited_message": edited}, request)
+    with patch.object(
+        service, "_handle_edited_message", new=AsyncMock(return_value={"ok": True})
+    ) as mock_edit:
+        result = await service.process_update(line.id, {"edited_message": edited})
     mock_edit.assert_called_once_with(line.id, line, edited)
     assert result == {"ok": True}
 
 
 @pytest.mark.asyncio
 @patch("app.services.bot_service.decrypt_credentials")
-async def test_handle_webhook_ignores_non_message(mock_decrypt):
+async def test_process_update_ignores_non_message(mock_decrypt):
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"secret_token": "s"}
-    request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
-    result = await service.handle_webhook(line.id, {"message": {"chat": {}}}, request)
+    result = await service.process_update(line.id, {"message": {"chat": {}}})
     assert result == {"ok": True}
     service.conv_repo.get_or_create_by_chat_id.assert_not_called()
 
@@ -112,11 +164,15 @@ async def test_handle_webhook_ignores_non_message(mock_decrypt):
 @patch("app.services.bot_service.get_crm_client")
 @patch("app.services.websocket_manager.manager")
 @patch("app.services.bot_service.decrypt_credentials")
-async def test_handle_webhook_success_existing_conversation(mock_decrypt, mock_manager, mock_get_crm):
+async def test_process_update_success_existing_conversation(
+    mock_decrypt, mock_manager, mock_get_crm
+):
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"secret_token": "s", "bot_token": "t"}
     conversation = make_conversation()
     service.conv_repo.get_or_create_by_chat_id = AsyncMock(return_value=(conversation, False))
@@ -125,10 +181,11 @@ async def test_handle_webhook_success_existing_conversation(mock_decrypt, mock_m
     mock_manager.send_new_message = AsyncMock()
     mock_get_crm.return_value.send_to_crm = AsyncMock(return_value=None)
 
-    request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
-    update_data = {"message": {"chat": {"id": 123, "username": "bob"}, "message_id": 5, "text": "hi"}}
+    update_data = {
+        "message": {"chat": {"id": 123, "username": "bob"}, "message_id": 5, "text": "hi"}
+    }
 
-    result = await service.handle_webhook(line.id, update_data, request)
+    result = await service.process_update(line.id, update_data)
 
     assert result == {"ok": True}
     service.msg_repo.create_message.assert_awaited_once()
@@ -140,11 +197,15 @@ async def test_handle_webhook_success_existing_conversation(mock_decrypt, mock_m
 @patch("app.services.bot_service.get_crm_client")
 @patch("app.services.websocket_manager.manager")
 @patch("app.services.bot_service.decrypt_credentials")
-async def test_handle_webhook_new_conversation_notifies_members(mock_decrypt, mock_manager, mock_get_crm):
+async def test_process_update_new_conversation_notifies_members(
+    mock_decrypt, mock_manager, mock_get_crm
+):
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"secret_token": "s", "bot_token": "t"}
     conversation = make_conversation()
     service.conv_repo.get_or_create_by_chat_id = AsyncMock(return_value=(conversation, True))
@@ -156,10 +217,9 @@ async def test_handle_webhook_new_conversation_notifies_members(mock_decrypt, mo
     mock_manager.send_new_message = AsyncMock()
     mock_get_crm.return_value.send_to_crm = AsyncMock(return_value=None)
 
-    request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
     update_data = {"message": {"chat": {"id": 123}, "message_id": 5, "text": "hi"}}
 
-    await service.handle_webhook(line.id, update_data, request)
+    await service.process_update(line.id, update_data)
 
     mock_manager.send_new_conversation.assert_awaited_once()
 
@@ -168,11 +228,13 @@ async def test_handle_webhook_new_conversation_notifies_members(mock_decrypt, mo
 @patch("app.services.bot_service.get_crm_client")
 @patch("app.services.websocket_manager.manager")
 @patch("app.services.bot_service.decrypt_credentials")
-async def test_handle_webhook_with_media(mock_decrypt, mock_manager, mock_get_crm):
+async def test_process_update_with_media(mock_decrypt, mock_manager, mock_get_crm):
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"secret_token": "s", "bot_token": "t"}
     conversation = make_conversation()
     service.conv_repo.get_or_create_by_chat_id = AsyncMock(return_value=(conversation, False))
@@ -183,27 +245,28 @@ async def test_handle_webhook_with_media(mock_decrypt, mock_manager, mock_get_cr
 
     media_id = str(uuid.uuid4())
     with patch.object(
-        service, "_process_media_message",
+        service,
+        "_process_media_message",
         new=AsyncMock(return_value=(media_id, "photo.jpg", "image/jpeg", {}, 1234)),
     ):
-        request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
         update_data = {"message": {"chat": {"id": 123}, "message_id": 5, "photo": [{}]}}
-        result = await service.handle_webhook(line.id, update_data, request)
+        result = await service.process_update(line.id, update_data)
 
     assert result == {"ok": True}
     service.media_repo.create.assert_awaited_once()
-    service.db.flush.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 @patch("app.services.bot_service.get_crm_client")
 @patch("app.services.websocket_manager.manager")
 @patch("app.services.bot_service.decrypt_credentials")
-async def test_handle_webhook_crm_failure_swallowed(mock_decrypt, mock_manager, mock_get_crm):
+async def test_process_update_crm_failure_swallowed(mock_decrypt, mock_manager, mock_get_crm):
     service = make_service()
     line = make_line()
-    service.db.get = AsyncMock(return_value=line)
-    service.channel_repo.get_by_line_and_type = AsyncMock(return_value=MagicMock(credentials_encrypted="x"))
+    service.line_repo.get_by_id = AsyncMock(return_value=line)
+    service.channel_repo.get_by_line_and_type = AsyncMock(
+        return_value=MagicMock(credentials_encrypted="x")
+    )
     mock_decrypt.return_value = {"secret_token": "s", "bot_token": "t"}
     conversation = make_conversation()
     service.conv_repo.get_or_create_by_chat_id = AsyncMock(return_value=(conversation, False))
@@ -212,15 +275,15 @@ async def test_handle_webhook_crm_failure_swallowed(mock_decrypt, mock_manager, 
     mock_manager.send_new_message = AsyncMock()
     mock_get_crm.return_value.send_to_crm = AsyncMock(side_effect=Exception("boom"))
 
-    request = MagicMock(headers={"x-telegram-bot-api-secret-token": "s"})
     update_data = {"message": {"chat": {"id": 123}, "message_id": 5, "text": "hi"}}
 
-    result = await service.handle_webhook(line.id, update_data, request)
+    result = await service.process_update(line.id, update_data)
 
     assert result == {"ok": True}
 
 
 # ---------- _handle_edited_message ----------
+
 
 @pytest.mark.asyncio
 async def test_handle_edited_message_missing_ids():
@@ -267,6 +330,7 @@ async def test_handle_edited_message_success(mock_manager):
 
 # ---------- _process_media_message ----------
 
+
 @pytest.mark.asyncio
 async def test_process_media_message_photo_success():
     service = make_service()
@@ -283,9 +347,13 @@ async def test_process_media_message_photo_success():
     mock_client.__aexit__ = AsyncMock(return_value=False)
 
     with patch("app.services.bot_service.httpx.AsyncClient", return_value=mock_client):
-        media_id, file_name, mime_type, raw_content, file_size = await service._process_media_message(
-            message, "token", {}
-        )
+        (
+            media_id,
+            file_name,
+            mime_type,
+            raw_content,
+            file_size,
+        ) = await service._process_media_message(message, "token", {})
 
     assert media_id is not None
     assert file_name == "photo_big.jpg"
@@ -298,7 +366,9 @@ async def test_process_media_message_photo_success():
 @pytest.mark.asyncio
 async def test_process_media_message_document_success():
     service = make_service()
-    message = {"document": {"file_id": "doc1", "file_name": "report.pdf", "mime_type": "application/pdf"}}
+    message = {
+        "document": {"file_id": "doc1", "file_name": "report.pdf", "mime_type": "application/pdf"}
+    }
     file_info_resp = MagicMock()
     file_info_resp.json.return_value = {"ok": True, "result": {"file_path": "path/report.pdf"}}
     file_resp = MagicMock()
@@ -311,9 +381,13 @@ async def test_process_media_message_document_success():
     mock_client.__aexit__ = AsyncMock(return_value=False)
 
     with patch("app.services.bot_service.httpx.AsyncClient", return_value=mock_client):
-        media_id, file_name, mime_type, raw_content, file_size = await service._process_media_message(
-            message, "token", {}
-        )
+        (
+            media_id,
+            file_name,
+            mime_type,
+            raw_content,
+            file_size,
+        ) = await service._process_media_message(message, "token", {})
 
     assert file_name == "report.pdf"
     assert mime_type == "application/pdf"
@@ -356,6 +430,7 @@ async def test_process_media_message_no_recognized_media_key():
 
 
 # ---------- send_message ----------
+
 
 @pytest.mark.asyncio
 async def test_send_message_success():

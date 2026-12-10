@@ -1,6 +1,6 @@
 import uuid
+
 import jwt
-import pytest
 
 from core.security import ALGORITHMS, SECRET_KEY
 
@@ -15,7 +15,6 @@ def _tenant_headers(user_id, tenant_id, member: str) -> dict:
 
 
 class TestTenantRBAC:
-
     async def test_get_tenant_wrong_tenant_403(self, client, token_with_tenant, test_tenant):
         foreign_tenant_id = uuid.uuid4()
 
@@ -81,7 +80,6 @@ class TestTenantRBAC:
 
 
 class TestLineRBAC:
-
     async def test_list_lines_wrong_tenant_403(self, client, token_with_tenant):
         foreign_tenant_id = uuid.uuid4()
 
@@ -133,7 +131,6 @@ class TestLineRBAC:
 
 
 class TestRoleRBAC:
-
     async def test_member_cannot_adjust_balance_403(self, client, test_user, test_tenant):
         resp = await client.post(
             f"/api/v1/tenants/{test_tenant.id}/billing/balance/adjust",

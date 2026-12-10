@@ -1,28 +1,30 @@
 import json
+import logging
 import uuid
 from typing import List
-from fastapi import (
-    APIRouter, Depends, File, Form, HTTPException, Query, Request,
-    UploadFile, status,
-)
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_db
-from core.dependencies import get_current_user
-from schemas.auth_schemas import UserContext
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import Response
+
+from app.core.crm_flag import require_crm_enabled
 from app.core.dependencies import (
     get_chat_service,
     get_status_service,
     require_internal_token,
 )
-from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
-from starlette.responses import Response
-from app.services.status import StatusService
-from app.core.crm_flag import require_crm_enabled
-from app.core.kafka_producer import kafka_producer, MAX_FILE_SIZE
-from app.services.bot_service import BotService
-from app.services.chat_service import ChatService
-from app.services.line_service import LineService
+from app.core.kafka_producer import MAX_FILE_SIZE, kafka_producer
 from app.schemas.chat_schemas import (
     ConversationCloseRequest,
     ConversationCreate,
@@ -33,18 +35,26 @@ from app.schemas.chat_schemas import (
     LineResponse,
     LineWithChannelsResponse,
     MessageCreate,
-    MessageDirection,
     MessageEditRequest,
     MessageResponse,
 )
+from app.services.bot_service import BotService
+from app.services.chat_service import ChatService
+from app.services.line_service import LineService
+from app.services.status import StatusService
+from core.database import get_db
+from core.dependencies import get_current_user
+from models.messages import MessageDirection
+from schemas.auth_schemas import UserContext
 
-import logging
 log = logging.getLogger("uvicorn.error")
 
 router = APIRouter(tags=["Chat"])
 
+
 def get_bot_service(db: AsyncSession = Depends(get_db)) -> BotService:
     return BotService(db)
+
 
 def get_line_service(db: AsyncSession = Depends(get_db)) -> LineService:
     return LineService(db)
@@ -82,7 +92,10 @@ async def _enqueue_outgoing(
         files=files,
         template=data.template,
     )
-    log.info(f"_enqueue_outgoing crm_message_id={data.crm_message_id} channel_type={channel_type} message_id={message.id}")
+    log.info(
+        f"_enqueue_outgoing crm_message_id={data.crm_message_id} "
+        f"channel_type={channel_type} message_id={message.id}"
+    )
     return MessageResponse.model_validate(message)
 
 
@@ -174,7 +187,9 @@ async def crm_outgoing(
 ):
     current_user = UserContext(id=user_id, email=user_email, role="user", member="owner")
     msg = MessageCreate.model_validate_json(data)
-    return await _enqueue_outgoing(channel_type, msg, files, current_user, chat_service, check_access=False)
+    return await _enqueue_outgoing(
+        channel_type, msg, files, current_user, chat_service, check_access=False
+    )
 
 
 @router.post(
@@ -190,15 +205,9 @@ async def crm_delete(
     user_email: str = Form(...),
     chat_service: ChatService = Depends(get_chat_service),
 ):
-    current_user = UserContext(
-        id=user_id, email=user_email, role="user", member="owner"
-    )
-    line_id, phone, channel_type = await _crm_message_target(
-        chat_service, message_id
-    )
-    await chat_service.delete_message(
-        message_id, current_user, phone, line_id, channel_type
-    )
+    current_user = UserContext(id=user_id, email=user_email, role="user", member="owner")
+    line_id, phone, channel_type = await _crm_message_target(chat_service, message_id)
+    await chat_service.delete_message(message_id, current_user, phone, line_id, channel_type)
     return {"status": "ok", "message_id": message_id}
 
 
@@ -216,12 +225,8 @@ async def crm_edit(
     user_email: str = Form(...),
     chat_service: ChatService = Depends(get_chat_service),
 ):
-    current_user = UserContext(
-        id=user_id, email=user_email, role="user", member="owner"
-    )
-    line_id, phone, channel_type = await _crm_message_target(
-        chat_service, message_id
-    )
+    current_user = UserContext(id=user_id, email=user_email, role="user", member="owner")
+    line_id, phone, channel_type = await _crm_message_target(chat_service, message_id)
     await chat_service.edit_outgoing_message(
         message_id, text, current_user, phone, line_id, channel_type
     )
@@ -235,7 +240,9 @@ async def create_message_tgbot(
     current_user: UserContext = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service),
 ):
-    return await _enqueue_outgoing("telegram_bot", MessageCreate.model_validate_json(data), files, current_user, chat_service)
+    return await _enqueue_outgoing(
+        "telegram_bot", MessageCreate.model_validate_json(data), files, current_user, chat_service
+    )
 
 
 @router.post("/messages/tguser", response_model=MessageResponse)
@@ -256,7 +263,9 @@ async def create_message_whatsapp_green(
     current_user: UserContext = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service),
 ):
-    return await _enqueue_outgoing("whatsapp_green", MessageCreate.model_validate_json(data), files, current_user, chat_service)
+    return await _enqueue_outgoing(
+        "whatsapp_green", MessageCreate.model_validate_json(data), files, current_user, chat_service
+    )
 
 
 @router.post("/messages/waba", response_model=MessageResponse)
@@ -266,7 +275,9 @@ async def create_message_waba(
     current_user: UserContext = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service),
 ):
-    return await _enqueue_outgoing("waba", MessageCreate.model_validate_json(data), files, current_user, chat_service)
+    return await _enqueue_outgoing(
+        "waba", MessageCreate.model_validate_json(data), files, current_user, chat_service
+    )
 
 
 @router.post("/messages/waba/template", response_model=MessageResponse)
@@ -310,7 +321,9 @@ async def create_message_vk(
     current_user: UserContext = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service),
 ):
-    return await _enqueue_outgoing("vk", MessageCreate.model_validate_json(data), files, current_user, chat_service)
+    return await _enqueue_outgoing(
+        "vk", MessageCreate.model_validate_json(data), files, current_user, chat_service
+    )
 
 
 @router.patch("/conversations/{conversation_id}/status")
@@ -351,7 +364,7 @@ async def list_conversations(
 async def get_conversation(
     conversation_id: uuid.UUID,
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service)
+    chat_service: ChatService = Depends(get_chat_service),
 ):
     """Get conversation details and messages"""
     conversation = await chat_service.get_conversation(
@@ -370,7 +383,7 @@ async def get_messages(
     current_user: UserContext = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service),
     skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=1000)
+    limit: int = Query(20, ge=1, le=1000),
 ):
     """Get messages for specific conversation"""
     res = await chat_service.get_messages(
@@ -378,7 +391,7 @@ async def get_messages(
         tenant_id=current_user.tenant_id,
         user_id=current_user.id,
         skip=skip,
-        limit=limit
+        limit=limit,
     )
     return res
 
@@ -399,9 +412,7 @@ async def create_conversation(
 
 @router.post("/bot/webhook/{line_id}")
 async def telegram_bot_webhook(
-    line_id: uuid.UUID,
-    request: Request,
-    db: AsyncSession = Depends(get_db)
+    line_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)
 ):
     bot_service = BotService(db)
     data = await request.json()
@@ -420,12 +431,10 @@ async def metrics(
 async def get_my_lines(
     current_user: UserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-    line_service: LineService = Depends(get_line_service)
+    line_service: LineService = Depends(get_line_service),
 ):
     return await line_service.get_user_lines(
-        user_id=current_user.id,
-        role=current_user.role,
-        tenant_id=current_user.tenant_id
+        user_id=current_user.id, role=current_user.role, tenant_id=current_user.tenant_id
     )
 
 
@@ -433,7 +442,7 @@ async def get_my_lines(
 async def get_line_channels(
     line_id: uuid.UUID,
     current_user: UserContext = Depends(get_current_user),
-    line_service: LineService = Depends(get_line_service)
+    line_service: LineService = Depends(get_line_service),
 ):
     return await line_service.get_line_channels(
         line_id,
@@ -446,11 +455,9 @@ async def get_line_channels(
 @router.get("/lines-with-channels", response_model=List[LineWithChannelsResponse])
 async def get_lines_with_channels(
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service)
+    chat_service: ChatService = Depends(get_chat_service),
 ):
-    return await chat_service.get_lines_with_available_channels(
-        user_id=current_user.id
-    )
+    return await chat_service.get_lines_with_available_channels(user_id=current_user.id)
 
 
 @router.post("/upload")
@@ -458,7 +465,7 @@ async def upload_file(
     media_id: uuid.UUID,
     file: UploadFile = File(...),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service)
+    chat_service: ChatService = Depends(get_chat_service),
 ):
     """Upload file to S3"""
     if file.size is not None and file.size > MAX_FILE_SIZE:
@@ -490,7 +497,7 @@ async def crm_incoming(
     ],
 )
 async def crm_robot_send(
-    request: Request, 
+    request: Request,
     data: CrmMessageOut,
     chat_service: ChatService = Depends(get_chat_service),
 ):

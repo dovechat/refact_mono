@@ -1,12 +1,14 @@
+import logging
 import uuid
 from typing import List
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from models.messages import Conversation
 from repo.base import BaseRepository
 
-import logging
 log = logging.getLogger(__name__)
+
 
 class ConversationRepository(BaseRepository[Conversation]):
     def __init__(self, session: AsyncSession):

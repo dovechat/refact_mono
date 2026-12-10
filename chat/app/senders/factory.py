@@ -1,8 +1,9 @@
-from app.senders.telegram_user import TelegramUserSender
 from app.senders.telegram_bot import TelegramBotSender
-from app.senders.whatsapp_green import WhatsAppGreenSender
-from app.senders.waba import WabaSender
+from app.senders.telegram_user import TelegramUserSender
 from app.senders.vk import VKSender
+from app.senders.waba import WabaSender
+from app.senders.whatsapp_green import WhatsAppGreenSender
+
 
 class SenderFactory:
     @staticmethod

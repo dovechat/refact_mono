@@ -1,20 +1,17 @@
-import pytest
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
-from app.services.channel_service import ChannelAccountService
+import pytest
+
 from app.schemas.channel_schemas import ChannelAccountResponse
-from models.lines import Line
-from schemas.line_schemas import ChannelType
+from app.services.channel_service import ChannelAccountService
+from models.lines import ChannelType, Line
 
 
 @pytest.fixture
 def mock_repos():
-    return {
-        "channel_repo": AsyncMock(),
-        "line_repo": AsyncMock(),
-        "instance_repo": AsyncMock()
-    }
+    return {"channel_repo": AsyncMock(), "line_repo": AsyncMock(), "instance_repo": AsyncMock()}
+
 
 @pytest.mark.asyncio
 async def test_update_whatsapp_green_creates_new_account(mock_repos):
@@ -23,7 +20,6 @@ async def test_update_whatsapp_green_creates_new_account(mock_repos):
     tenant_id = uuid.uuid4()
     id_instance = "inst_123"
     api_token = "token_456"
-    
 
     # Mock line verification
     mock_line = MagicMock(spec=Line)
@@ -47,15 +43,12 @@ async def test_update_whatsapp_green_creates_new_account(mock_repos):
         channel_repo=mock_repos["channel_repo"],
         line_repo=mock_repos["line_repo"],
         instance_repo=mock_repos["instance_repo"],
-        crm_line_repo=AsyncMock()
+        crm_line_repo=AsyncMock(),
     )
 
     # Act
     result = await service.update_whatsapp_green(
-        line_id=line_id,
-        tenant_id=tenant_id,
-        id_instance=id_instance,
-        api_token=api_token
+        line_id=line_id, tenant_id=tenant_id, id_instance=id_instance, api_token=api_token
     )
 
     # Assert
@@ -95,24 +88,23 @@ async def test_update_whatsapp_green_updates_existing_account(mock_repos):
     mock_updated.id = uuid.uuid4()
     mock_updated.line_id = line_id
     mock_repos["channel_repo"].update_account.return_value = mock_updated
-    
+
     service = ChannelAccountService(
         channel_repo=mock_repos["channel_repo"],
         line_repo=mock_repos["line_repo"],
         instance_repo=mock_repos["instance_repo"],
-        crm_line_repo=AsyncMock()
+        crm_line_repo=AsyncMock(),
     )
 
     # Act
     result = await service.update_whatsapp_green(
-        line_id=line_id,
-        tenant_id=tenant_id,
-        id_instance=id_instance,
-        api_token=api_token
+        line_id=line_id, tenant_id=tenant_id, id_instance=id_instance, api_token=api_token
     )
 
     # Assert
-    mock_repos["channel_repo"].get_by_line_and_type.assert_called_once_with(line_id, ChannelType.WHATSAPP_GREEN)
+    mock_repos["channel_repo"].get_by_line_and_type.assert_called_once_with(
+        line_id, ChannelType.whatsapp_green
+    )
     mock_repos["channel_repo"].update_account.assert_called_once()
     mock_repos["channel_repo"].create_account.assert_not_called()
 
@@ -134,16 +126,13 @@ async def test_update_whatsapp_green_line_not_found(mock_repos):
         channel_repo=mock_repos["channel_repo"],
         line_repo=mock_repos["line_repo"],
         instance_repo=mock_repos["instance_repo"],
-        crm_line_repo=AsyncMock()
+        crm_line_repo=AsyncMock(),
     )
 
     # Act & Assert
     with pytest.raises(Exception) as exc:  # HTTPException 404
         await service.update_whatsapp_green(
-            line_id=line_id,
-            tenant_id=tenant_id,
-            id_instance=id_instance,
-            api_token=api_token
+            line_id=line_id, tenant_id=tenant_id, id_instance=id_instance, api_token=api_token
         )
 
     assert "Line not found" in str(exc.value)

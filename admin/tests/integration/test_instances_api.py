@@ -1,10 +1,9 @@
 """Integration tests for admin instances API."""
+
 from uuid import uuid4
-import pytest
 
 
 class TestListInstancesAPI:
-
     async def test_admin_can_list_instances(self, client, admin_headers):
         response = await client.get("/api/v1/instances", headers=admin_headers)
 
@@ -32,7 +31,6 @@ class TestListInstancesAPI:
 
 
 class TestGetInstanceAPI:
-
     async def test_get_existing_instance(self, client, admin_headers, idle_instance):
         response = await client.get(
             f"/api/v1/instances/{idle_instance.id}",
@@ -52,7 +50,6 @@ class TestGetInstanceAPI:
 
 
 class TestCreateInstanceAPI:
-
     async def test_create_new_instance(self, client, admin_headers):
         response = await client.post(
             "/api/v1/instances",
@@ -68,7 +65,10 @@ class TestCreateInstanceAPI:
     async def test_duplicate_external_id_returns_409(self, client, admin_headers, idle_instance):
         response = await client.post(
             "/api/v1/instances",
-            json={"provider": idle_instance.provider.value, "external_id": idle_instance.external_id},
+            json={
+                "provider": idle_instance.provider.value,
+                "external_id": idle_instance.external_id,
+            },
             headers=admin_headers,
         )
 
@@ -76,7 +76,6 @@ class TestCreateInstanceAPI:
 
 
 class TestCleanInstanceAPI:
-
     async def test_clean_allocated_instance(self, client, admin_headers, allocated_instance):
         response = await client.post(
             f"/api/v1/instances/{allocated_instance.id}/clean",
@@ -105,8 +104,9 @@ class TestCleanInstanceAPI:
 
 
 class TestBulkCleanAPI:
-
-    async def test_bulk_clean_multiple(self, client, admin_headers, idle_instance, allocated_instance):
+    async def test_bulk_clean_multiple(
+        self, client, admin_headers, idle_instance, allocated_instance
+    ):
         response = await client.post(
             "/api/v1/instances/bulk-clean",
             json={"instance_ids": [str(idle_instance.id), str(allocated_instance.id)]},
@@ -138,7 +138,6 @@ class TestBulkCleanAPI:
 
 
 class TestDeleteInstanceAPI:
-
     async def test_delete_idle_instance(self, client, admin_headers):
         # Создаём отдельный инстанс, чтобы не ломать фикстуры
         create_resp = await client.post(

@@ -1,22 +1,24 @@
-import logging
-import httpx
 import json
-import uuid
+import logging
 import random
 import secrets
-from typing import Dict, TYPE_CHECKING
+import uuid
+from typing import TYPE_CHECKING, Dict
+
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.repositories.message_repo import MessageRepository
+from app.services.crm_client import get_crm_client
+from app.services.websocket_manager import manager
 from core.database import get_session
 from core.redis import rdb
 from infra.crypto import decrypt
+from models.lines import ChannelType
 from notification.notification_caller import notify_connection_error
 from repo.conversation_repo import ConversationRepository
-from app.repositories.message_repo import MessageRepository
 from repo.line_repo import ChannelAccountRepository, LineRepository
-from app.services.websocket_manager import manager
-from schemas.line_schemas import ChannelType
 from services.storage_service import StorageService
-from app.services.crm_client import get_crm_client
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.services.chat_service import ChatService
@@ -26,6 +28,7 @@ log = logging.getLogger(__name__)
 
 VK_API_URL = "https://api.vk.com/method"
 VK_API_VERSION = "5.199"
+
 
 class VkConnection:
     """Соединение с VK API для одной линии"""
@@ -56,11 +59,19 @@ class VkConnection:
             raise
 
     async def _upload_file(
-            self, upload_url: str, field_name: str, filename: str, file_bytes: bytes, expected_key: str
+        self, upload_url: str, field_name: str, filename: str, file_bytes: bytes, expected_key: str
     ) -> dict:
         async with httpx.AsyncClient() as client:
-            resp = await client.post(upload_url, files={
-                field_name: (filename, file_bytes, "image/jpeg" if field_name == "photo" else None)})
+            resp = await client.post(
+                upload_url,
+                files={
+                    field_name: (
+                        filename,
+                        file_bytes,
+                        "image/jpeg" if field_name == "photo" else None,
+                    )
+                },
+            )
             resp.raise_for_status()
             uploaded = resp.json()
         if expected_key not in uploaded:
@@ -68,21 +79,26 @@ class VkConnection:
             raise ValueError(f"VK upload failed: {uploaded}")
         return uploaded
 
-
     async def send_message(self, peer_id: int, text: str, random_id: int) -> dict:
-        return await self.call("messages.send", {
-            "peer_id": peer_id,
-            "message": text,
-            "random_id": random_id,
-        })
+        return await self.call(
+            "messages.send",
+            {
+                "peer_id": peer_id,
+                "message": text,
+                "random_id": random_id,
+            },
+        )
 
     async def send_file(self, peer_id: int, attachment: str, text: str = "") -> dict:
-        return await self.call("messages.send", {
-            "peer_id": peer_id,
-            "message": text,
-            "attachment": attachment,
-            "random_id": random.randint(1, 2**31)
-        })
+        return await self.call(
+            "messages.send",
+            {
+                "peer_id": peer_id,
+                "message": text,
+                "attachment": attachment,
+                "random_id": random.randint(1, 2**31),
+            },
+        )
 
     async def upload_and_send_photo(self, peer_id: int, file_bytes: bytes, filename: str) -> str:
         upload_server = await self.call("photos.getMessagesUploadServer", {"peer_id": peer_id})
@@ -90,11 +106,14 @@ class VkConnection:
 
         uploaded = await self._upload_file(upload_url, "photo", filename, file_bytes, "photo")
 
-        saved = await self.call("photos.saveMessagesPhoto", {
-            "photo": uploaded["photo"],
-            "server": uploaded["server"],
-            "hash": uploaded["hash"],
-        })
+        saved = await self.call(
+            "photos.saveMessagesPhoto",
+            {
+                "photo": uploaded["photo"],
+                "server": uploaded["server"],
+                "hash": uploaded["hash"],
+            },
+        )
         photo = saved[0]
         return f"photo{photo['owner_id']}_{photo['id']}"
 
@@ -104,26 +123,35 @@ class VkConnection:
 
         uploaded = await self._upload_file(upload_url, "file", filename, file_bytes, "file")
 
-        saved = await self.call("docs.save", {
-            "file": uploaded["file"],
-            "title": filename,
-        })
+        saved = await self.call(
+            "docs.save",
+            {
+                "file": uploaded["file"],
+                "title": filename,
+            },
+        )
         doc = saved.get("doc") or saved[0]
         return f"doc{doc['owner_id']}_{doc['id']}"
 
     async def edit_message(self, peer_id: int, message_id: int, text: str) -> dict:
-        return await self.call("messages.edit", {
-            "peer_id": peer_id,
-            "message_id": message_id,
-            "message": text,
-        })
-    
+        return await self.call(
+            "messages.edit",
+            {
+                "peer_id": peer_id,
+                "message_id": message_id,
+                "message": text,
+            },
+        )
+
     async def delete_message(self, peer_id: int, message_id: int) -> dict:
-        return await self.call("messages.delete", {
-            "peer_id": peer_id,
-            "message_ids": message_id,
-            "delete_for_all": 1,
-        })
+        return await self.call(
+            "messages.delete",
+            {
+                "peer_id": peer_id,
+                "message_ids": message_id,
+                "delete_for_all": 1,
+            },
+        )
 
 
 class VkListener:
@@ -134,7 +162,9 @@ class VkListener:
         self.storage = StorageService()
         log.info("VkListener initialized")
 
-    async def _handle_edited_message(self, line_id: str, payload: dict, chat_service: "ChatService", db: AsyncSession):
+    async def _handle_edited_message(
+        self, line_id: str, payload: dict, chat_service: "ChatService", db: AsyncSession
+    ):
         log.info("VK _handle_edited_message start")
         msg = payload.get("object", {})
         if not msg:
@@ -159,7 +189,10 @@ class VkListener:
                 break
 
         if not message or not conv:
-            log.warning(f"VK _handle_edited_message: message not found channel_msg_id={msg_id} line_id={line_id}")
+            log.warning(
+                "VK _handle_edited_message: message not found "
+                f"channel_msg_id={msg_id} line_id={line_id}"
+            )
             return
 
         log.info(f"VK _handle_edited_message conv {conv}")
@@ -171,7 +204,7 @@ class VkListener:
         crm_message_id = (message.raw_content or {}).get("crm_message_id")
 
         log.info(f"VK _handle_edited_message crm_message_id {crm_message_id}")
-        
+
         if message and not crm_message_id:
             crm_message_id = message.id
 
@@ -188,12 +221,14 @@ class VkListener:
             except Exception as e:
                 log.error(f"CRM edit_to_crm failed: {e}")
 
-        await manager.send_message_update(str(conv.id), {
-            "type": "edit",
-            "message_id": str(message.id),
-            "text": text,
-        })
-
+        await manager.send_message_update(
+            str(conv.id),
+            {
+                "type": "edit",
+                "message_id": str(message.id),
+                "text": text,
+            },
+        )
 
     from core.metrics import prometheus_metrics
 
@@ -235,9 +270,6 @@ class VkListener:
         else:
             log.warning(f"Ignoring VK webhook type: {event_type}")
 
-
-
-
     async def _find_conversation_by_peer(self, chat_service, line_id: str, peer_id):
         """Найти чат VK по peer_id (в чате client_phone может храниться как id или как телефон)."""
         if peer_id in (None, ""):
@@ -251,6 +283,7 @@ class VkListener:
     async def _handle_deleted_message(self, line_id: str, payload: dict):
         """Обработка удаления сообщений в VK."""
         from app.services.chat_service import ChatService
+
         obj = payload.get("object", {}) or {}
         message_ids = obj.get("message_id") or []
         if isinstance(message_ids, (str, int)):
@@ -260,7 +293,9 @@ class VkListener:
         async with get_session() as db:
             chat_service = ChatService(db)
             msg_repo = MessageRepository(db)
-            log.info(f"VK delete event peer_id={peer_id} line_id={line_id} message_ids={message_ids}")
+            log.info(
+                f"VK delete event peer_id={peer_id} line_id={line_id} message_ids={message_ids}"
+            )
 
             for mid in message_ids:
                 for message in await msg_repo.get_multi(filters={"channel_msg_id": str(mid)}):
@@ -271,10 +306,13 @@ class VkListener:
                     local_id = message.id
                     await msg_repo.delete(message)
                     await db.commit()
-                    await manager.send_message_update(str(conversation_id), {
-                        "type": "delete",
-                        "message_id": str(local_id),
-                    })
+                    await manager.send_message_update(
+                        str(conversation_id),
+                        {
+                            "type": "delete",
+                            "message_id": str(local_id),
+                        },
+                    )
                     log.info(f"VK message deleted channel_msg_id={mid} local_id={local_id}")
         return "ok"
 
@@ -283,7 +321,6 @@ class VkListener:
         if not msg:
             log.warning(f"No message in VK payload: {payload}")
             return
-
 
         raw_random_id = msg.get("random_id")
         from_id = msg.get("from_id")
@@ -307,10 +344,7 @@ class VkListener:
                 message = found[0] if found else None
             if message:
                 try:
-                    await msg_repo.update(
-                        message,
-                        status="delivered"
-                    )
+                    await msg_repo.update(message, status="delivered")
                 except Exception as e:
                     log.error(
                         "\n\n !!! --- ERROR --- !!! "
@@ -318,15 +352,17 @@ class VkListener:
                         "VkListener.vk_handle_reply "
                         f"update status failed e={e}\n\n"
                     )
-    
+
                 if conv is not None:
-                    await manager.send_message_status(str(conv.id), {
-                        "message_id": str(message.id),
-                        "status": "delivered",
-                    })
+                    await manager.send_message_status(
+                        str(conv.id),
+                        {
+                            "message_id": str(message.id),
+                            "status": "delivered",
+                        },
+                    )
 
-        return 'ok'
-
+        return "ok"
 
     async def vk_confirm(self, line_id: uuid.UUID) -> str:
         creds = await self._get_creds(line_id)
@@ -335,14 +371,11 @@ class VkListener:
             await channel_repo.update_connection_status(
                 line_id=line_id,
                 status="connected",
-                channel_type=ChannelType.VK,
+                channel_type=ChannelType.vk,
             )
             # Обновляем connection_state в lines
             line_repo = LineRepository(db)
-            await line_repo.update_connection_state(
-                line_id=line_id,
-                state={"status": "connected"}
-            )
+            await line_repo.update_connection_state(line_id=line_id, state={"status": "connected"})
         log.info(f"Line {line_id} connected via VK")
         return creds["confirmation_code"]
 
@@ -357,23 +390,25 @@ class VkListener:
 
     @staticmethod
     def detect_image_mime(data: bytes) -> str | None:
-        if data[:3] == b'\xff\xd8\xff':
-            return 'image/jpeg'
-        if data[:8] == b'\x89PNG\r\n\x1a\n':
-            return 'image/png'
-        if data[:6] in (b'GIF87a', b'GIF89a'):
-            return 'image/gif'
-        if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
-            return 'image/webp'
+        if data[:3] == b"\xff\xd8\xff":
+            return "image/jpeg"
+        if data[:8] == b"\x89PNG\r\n\x1a\n":
+            return "image/png"
+        if data[:6] in (b"GIF87a", b"GIF89a"):
+            return "image/gif"
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return "image/webp"
         return None
 
-    async def _handle_incoming_message(self, line_id: str, payload: dict, chat_service: "ChatService", db: AsyncSession ):
+    async def _handle_incoming_message(
+        self, line_id: str, payload: dict, chat_service: "ChatService", db: AsyncSession
+    ):
         msg = payload.get("object", {}).get("message", {})
         if not msg:
             log.warning(f"No message in VK payload: {payload}")
             return "ok"
 
-        msg_id =  str(msg.get("conversation_message_id"))
+        msg_id = str(msg.get("conversation_message_id"))
         from_id = msg.get("from_id")
         text = msg.get("text", "")
         attachments = msg.get("attachments", [])
@@ -382,7 +417,6 @@ class VkListener:
         dedup_key = f"vk_event:{line_id}:{event_id}"
         if not await rdb.set(dedup_key, "1", ex=300, nx=True):
             return "ok"
-
 
         phone = str(from_id)
         peer_id = msg.get("peer_id", from_id)
@@ -407,17 +441,30 @@ class VkListener:
                     detected_mime = self.detect_image_mime(file_bytes)
                     ext = detected_mime.split("/")[-1] if detected_mime else "jpg"
                     fname = f"{att_obj.get('id')}.{ext}"
-                    await self.storage.save_file(file_bytes, m_id, fname, detected_mime or "application/octet-stream")
+                    await self.storage.save_file(
+                        file_bytes, m_id, fname, detected_mime or "application/octet-stream"
+                    )
                     media_items.append(
-                        {"id": str(m_id), "file_name": fname, "mime_type": detected_mime or "application/octet-stream",
-                         "url": self.storage.presigned_url(m_id)}
+                        {
+                            "id": str(m_id),
+                            "file_name": fname,
+                            "mime_type": detected_mime or "application/octet-stream",
+                            "url": self.storage.presigned_url(m_id),
+                        }
                     )
             elif att_type == "doc":
                 file_bytes = await self._download_file(att_obj.get("url"))
                 fname = att_obj.get("title")
                 mtype = att_obj.get("mime_type", "application/octet-stream")
                 await self.storage.save_file(file_bytes, m_id, fname, mtype)
-                media_items.append({"id": str(m_id), "file_name": fname, "mime_type": mtype, "url": self.storage.presigned_url(m_id)})
+                media_items.append(
+                    {
+                        "id": str(m_id),
+                        "file_name": fname,
+                        "mime_type": mtype,
+                        "url": self.storage.presigned_url(m_id),
+                    }
+                )
 
         message = await chat_service.save_incoming_vk(
             conversation_id=conv_id,
@@ -432,7 +479,7 @@ class VkListener:
             "text": message.text,
             "direction": "inbound",
             "created_at": message.created_at.isoformat(),
-            "phone": phone
+            "phone": phone,
         }
         if media_items:
             ws_message["media"] = media_items
@@ -454,8 +501,8 @@ class VkListener:
                 )
             except Exception as e:
                 log.error(f"CRM send_to_crm failed: {e}")
-                return 'ok'
-        return 'ok'
+                return "ok"
+        return "ok"
 
     async def _download_file(self, url: str) -> bytes:
         async with httpx.AsyncClient() as client:

@@ -1,6 +1,8 @@
 import uuid
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
 from app.api.main import app
 from core.config import settings
 
@@ -8,7 +10,6 @@ pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 
 class TestWebhooksIntegration:
-
     @pytest.fixture
     def mock_green_listener(self):
         app.state.green_listener = MagicMock()

@@ -1,17 +1,20 @@
-import uuid
 import logging
+import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_session
-from repo.line_repo import LineRepository
-from notification.notification_repo import NotificationSettingsRepository, NotificationLogRepository
+from notification.notification_repo import NotificationLogRepository, NotificationSettingsRepository
 from notification.notification_service import NotificationService
-
+from repo.line_repo import LineRepository
 
 log = logging.getLogger(__name__)
 
+
 # стало
-async def notify_connection_error(line_id: uuid.UUID, channel_type: str | None = None, db: AsyncSession | None = None):
+async def notify_connection_error(
+    line_id: uuid.UUID, channel_type: str | None = None, db: AsyncSession | None = None
+):
     log.info("notify_connection_error start")
     if db is None:
         async with get_session() as db:
@@ -26,10 +29,12 @@ async def _do_notify(db: AsyncSession, line_id: uuid.UUID, channel_type: str | N
     log.info(f"notify_connection_error line {line}")
     if line:
         notification_service = NotificationService(
-            NotificationSettingsRepository(db),
-            NotificationLogRepository(db)
+            NotificationSettingsRepository(db), NotificationLogRepository(db)
         )
-        log.info(f"notify_connection_error notification_service {notification_service} tenant_id {line.tenant_id} name {line.name} channel_type {channel_type}")
+        log.info(
+            f"notify_connection_error notification_service {notification_service} "
+            f"tenant_id {line.tenant_id} name {line.name} channel_type {channel_type}"
+        )
         await notification_service.notify_line_connection_error(
             tenant_id=line.tenant_id,
             line_name=line.name,

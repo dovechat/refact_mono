@@ -2,9 +2,9 @@
 
 import pytest
 from fastapi import HTTPException
+from tg_connector.security import require_internal_token
 
 from core.config import settings
-from security import require_internal_token
 
 
 @pytest.fixture
@@ -52,8 +52,9 @@ async def test_token_not_configured_503(monkeypatch):
 @pytest.mark.asyncio
 async def test_all_endpoints_except_status_are_protected():
     """Все эндпоинты, кроме read-only /status, требуют токен."""
-    from api import app
     from fastapi.routing import APIRoute
+
+    from tg_connector.api import app
 
     protected = 0
     for route in app.routes:

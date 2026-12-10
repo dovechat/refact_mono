@@ -12,6 +12,7 @@ class SendMessageRequest(BaseModel):
     text: str
     media: list[dict] | None = None
 
+
 class EditMessageRequest(BaseModel):
     line_id: str
     phone: str

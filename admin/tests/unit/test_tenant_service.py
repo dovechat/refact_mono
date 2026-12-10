@@ -1,12 +1,13 @@
 """Unit tests for AdminTenantService."""
+
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 
+from app.schemas.admin_schemas import ResetPasswordRequest, SetUserStatusRequest, UserStatus
 from app.services.tenant_service import AdminTenantService
-from app.schemas.admin_schemas import SetUserStatusRequest, ResetPasswordRequest, UserStatus
 
 
 def make_uow(
@@ -23,13 +24,17 @@ def make_uow(
     uow.tenants.get_all_users = AsyncMock(return_value=users or [])
     uow.tenants.count_users = AsyncMock(return_value=total)
     uow.tenants.set_user_status = AsyncMock(side_effect=lambda u, s: setattr(u, "status", s) or u)
-    uow.tenants.set_user_password_hash = AsyncMock(side_effect=lambda u, h: setattr(u, "password_hash", h) or u)
+    uow.tenants.set_user_password_hash = AsyncMock(
+        side_effect=lambda u, h: setattr(u, "password_hash", h) or u
+    )
     uow.users.get_all_users = AsyncMock(return_value=users or [])
     uow.users.count_users = AsyncMock(return_value=total)
     uow.users.get_user = AsyncMock(return_value=total)
     uow.users.get_user = AsyncMock(return_value=user)
     uow.users.set_user_status = AsyncMock(side_effect=lambda u, s: setattr(u, "status", s) or u)
-    uow.users.set_user_password_hash = AsyncMock(side_effect=lambda u, h: setattr(u, "password_hash", h) or u)
+    uow.users.set_user_password_hash = AsyncMock(
+        side_effect=lambda u, h: setattr(u, "password_hash", h) or u
+    )
     uow.audit.log = AsyncMock()
 
     return uow
@@ -46,15 +51,17 @@ def make_user(**kwargs):
 
 
 class TestListUsers:
-
     async def test_returns_list_and_total(self):
         users = [make_user(), make_user()]
         uow = make_uow(users=users, total=2)
         service = AdminTenantService(uow)
 
         result = await service.list_users(
-            skip=0, limit=100,
-            role=None, status=None, email=None,
+            skip=0,
+            limit=100,
+            role=None,
+            status=None,
+            email=None,
             actor_id=uuid4(),
         )
 
@@ -78,8 +85,11 @@ class TestListUsers:
         service = AdminTenantService(uow)
 
         result = await service.list_users(
-            skip=0, limit=100,
-            role=None, status=None, email=None,
+            skip=0,
+            limit=100,
+            role=None,
+            status=None,
+            email=None,
             actor_id=uuid4(),
         )
 
@@ -88,7 +98,6 @@ class TestListUsers:
 
 
 class TestGetUser:
-
     async def test_returns_user(self):
         user = make_user()
         uow = make_uow(user=user)
@@ -109,7 +118,6 @@ class TestGetUser:
 
 
 class TestSetUserStatus:
-
     async def test_changes_status(self):
         user = make_user(status="active")
         uow = make_uow(user=user)
@@ -154,7 +162,6 @@ class TestSetUserStatus:
 
 
 class TestResetPassword:
-
     async def test_updates_password_hash(self):
         user = make_user()
         uow = make_uow(user=user)

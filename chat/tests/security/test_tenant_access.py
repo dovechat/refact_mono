@@ -73,6 +73,7 @@ def _message(conversation_id):
 
 # ---------- get_conversation / get_messages ----------
 
+
 @pytest.mark.asyncio
 async def test_get_conversation_forbidden_for_foreign_tenant(chat_service, foreign_tenant):
     line_id = uuid.uuid4()
@@ -137,9 +138,12 @@ async def test_get_messages_allowed_for_own_tenant(chat_service, own_tenant):
 
 # ---------- create_conversation ----------
 
+
 @pytest.mark.asyncio
 async def test_create_conversation_forbidden_for_foreign_line(chat_service, foreign_tenant):
-    data = MagicMock(line_id=uuid.uuid4(), channel_type="vk", crm_chat_id=None, client_phone="+1", meta={})
+    data = MagicMock(
+        line_id=uuid.uuid4(), channel_type="vk", crm_chat_id=None, client_phone="+1", meta={}
+    )
     chat_service.line_repo.get_by_id = AsyncMock(return_value=MagicMock(tenant_id=foreign_tenant))
     chat_service.tenant_repo.get_all_tenants = AsyncMock(return_value=[])
 
@@ -153,11 +157,20 @@ async def test_create_conversation_forbidden_for_foreign_line(chat_service, fore
 @pytest.mark.asyncio
 async def test_create_conversation_allowed_for_own_line(chat_service, own_tenant):
     line_id = uuid.uuid4()
-    data = MagicMock(line_id=line_id, channel_type="vk", crm_chat_id=None, client_phone="+1", meta={})
+    data = MagicMock(
+        line_id=line_id, channel_type="vk", crm_chat_id=None, client_phone="+1", meta={}
+    )
     now = datetime.now(timezone.utc)
     new_conv = SimpleNamespace(
-        id=uuid.uuid4(), line_id=line_id, channel_type="vk", crm_chat_id=None,
-        client_phone="+1", meta={}, created_at=now, updated_at=now, is_closed=False,
+        id=uuid.uuid4(),
+        line_id=line_id,
+        channel_type="vk",
+        crm_chat_id=None,
+        client_phone="+1",
+        meta={},
+        created_at=now,
+        updated_at=now,
+        is_closed=False,
     )
     chat_service.line_repo.get_by_id = AsyncMock(return_value=MagicMock(tenant_id=own_tenant))
     chat_service.tenant_repo.get_all_tenants = AsyncMock(
@@ -173,6 +186,7 @@ async def test_create_conversation_allowed_for_own_line(chat_service, own_tenant
 
 # ---------- edit / delete ----------
 
+
 @pytest.mark.asyncio
 async def test_edit_outgoing_message_forbidden_for_foreign_tenant(chat_service, foreign_tenant):
     line_id = uuid.uuid4()
@@ -185,7 +199,12 @@ async def test_edit_outgoing_message_forbidden_for_foreign_tenant(chat_service, 
 
     with pytest.raises(HTTPException) as exc:
         await chat_service.edit_outgoing_message(
-            msg.id, "new", MagicMock(id=uuid.uuid4()), "+1", line_id, "vk",
+            msg.id,
+            "new",
+            MagicMock(id=uuid.uuid4()),
+            "+1",
+            line_id,
+            "vk",
         )
 
     assert exc.value.status_code == 403
@@ -204,7 +223,11 @@ async def test_delete_message_forbidden_for_foreign_tenant(chat_service, foreign
 
     with pytest.raises(HTTPException) as exc:
         await chat_service.delete_message(
-            msg.id, MagicMock(id=uuid.uuid4()), "+1", line_id, "vk",
+            msg.id,
+            MagicMock(id=uuid.uuid4()),
+            "+1",
+            line_id,
+            "vk",
         )
 
     assert exc.value.status_code == 403
@@ -212,6 +235,7 @@ async def test_delete_message_forbidden_for_foreign_tenant(chat_service, foreign
 
 
 # ---------- line channels ----------
+
 
 @pytest.mark.asyncio
 async def test_get_line_channels_forbidden_for_foreign_member(line_service, foreign_tenant):
@@ -223,7 +247,10 @@ async def test_get_line_channels_forbidden_for_foreign_member(line_service, fore
 
     with pytest.raises(HTTPException) as exc:
         await line_service.get_line_channels(
-            line_id, user_id=uuid.uuid4(), role="member", tenant_id=foreign_tenant,
+            line_id,
+            user_id=uuid.uuid4(),
+            role="member",
+            tenant_id=foreign_tenant,
         )
 
     assert exc.value.status_code == 403
@@ -241,7 +268,10 @@ async def test_get_line_channels_allowed_for_own_member(line_service, own_tenant
     line_service.channel_repo.get_multi = AsyncMock(return_value=channels)
 
     result = await line_service.get_line_channels(
-        line_id, user_id=uuid.uuid4(), role="member", tenant_id=own_tenant,
+        line_id,
+        user_id=uuid.uuid4(),
+        role="member",
+        tenant_id=own_tenant,
     )
 
     assert result == channels

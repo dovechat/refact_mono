@@ -1,6 +1,7 @@
+import logging
+
 from prometheus_client import Counter, Gauge, Histogram
 
-import logging
 log = logging.getLogger("uvicorn.error")
 
 webhook_processing_seconds = Histogram(
@@ -22,24 +23,32 @@ provider_status = Gauge(
 )
 
 
-
-
 from functools import wraps
+
 
 def prometheus_metrics(channel_type: str, event_type: str = "message"):
     def decorator(func):
         @wraps(func)
         async def wrapper(*args, **kwargs):
             try:
-                with webhook_processing_seconds.labels(channel_type=channel_type, event_type=event_type).time():
-                    log.info(f"prometheus_metrics wrap channel_type {channel_type} event_type {event_type} ")
+                with webhook_processing_seconds.labels(
+                    channel_type=channel_type, event_type=event_type
+                ).time():
+                    log.info(
+                        f"prometheus_metrics wrap channel_type {channel_type} "
+                        f"event_type {event_type} "
+                    )
                     result = await func(*args, **kwargs)
-                    log.info(f"eng prometheus_metrics wrap channel_type {channel_type} event_type {event_type} ")
+                    log.info(
+                        f"eng prometheus_metrics wrap channel_type {channel_type} "
+                        f"event_type {event_type} "
+                    )
                 webhook_errors_total.labels(channel_type=channel_type, status="success").inc()
                 return result
             except Exception:
                 webhook_errors_total.labels(channel_type=channel_type, status="error").inc()
                 raise
-        return wrapper
-    return decorator
 
+        return wrapper
+
+    return decorator

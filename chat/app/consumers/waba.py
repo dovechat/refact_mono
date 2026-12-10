@@ -1,23 +1,22 @@
+import json
 import logging
 import secrets
-import httpx
-import json
 import uuid
-from typing import Dict, TYPE_CHECKING
+from typing import TYPE_CHECKING, Dict
+
+import httpx
 from fastapi import HTTPException
+
+from app.repositories.message_repo import MessageRepository
+from app.services.websocket_manager import manager
 from core.config import settings
-from app.core.crm_flag import crm_enabled
 from core.database import get_session
-from core.metrics import webhook_processing_seconds, webhook_errors_total
+from core.metrics import webhook_errors_total, webhook_processing_seconds
 from core.redis import rdb
 from infra.crypto import decrypt
-from app.repositories.chat_repo import ChatRepository
-from app.repositories.message_repo import MessageRepository
 from notification.notification_caller import notify_connection_error
 from repo.line_repo import ChannelAccountRepository
-from app.services.websocket_manager import manager
 from services.storage_service import StorageService
-from app.core.crm_flag import crm_enabled
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.services.chat_service import ChatService
@@ -28,6 +27,7 @@ log = logging.getLogger(__name__)
 # URL WABA API берём из настроек (по умолчанию — sandbox)
 WABA_API_URL = settings.waba_api_url
 
+
 class WabaConnection:
     """Соединение с 360dialog API для одной линии"""
 
@@ -35,10 +35,7 @@ class WabaConnection:
         self.api_key = api_key
         self.line_id = line_id
         self.db = db
-        self.headers = {
-            "D360-API-KEY": api_key,
-            "Content-Type": "application/json"
-        }
+        self.headers = {"D360-API-KEY": api_key, "Content-Type": "application/json"}
 
     async def send(self, endpoint: str, payload: dict) -> dict:
         url = f"{WABA_API_URL}/{endpoint}"
@@ -65,8 +62,9 @@ class WabaConnection:
         }
         return await self.send("messages", payload)
 
-    async def send_template(self, to: str, template_name: str, language: str = "ru",
-                            components: list | None = None) -> dict:
+    async def send_template(
+        self, to: str, template_name: str, language: str = "ru", components: list | None = None
+    ) -> dict:
         payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
@@ -80,20 +78,18 @@ class WabaConnection:
         }
         return await self.send("messages", payload)
 
-
-    async def send_file(self, to: str, file_url: str, mime_type: str | None = None, caption: str = "") -> dict:
+    async def send_file(
+        self, to: str, file_url: str, mime_type: str | None = None, caption: str = ""
+    ) -> dict:
         # Определяем тип медиа по расширению или mime_type
         # Упрощенно: считаем что это документ
-        
+
         payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
             "to": to,
             "type": "document",
-            "document": {
-                "link": file_url,
-                "caption": caption
-            }
+            "document": {"link": file_url, "caption": caption},
         }
         pl = {"link": file_url, "caption": caption}
         mime_main = (mime_type or "").split("/")[0]
@@ -102,7 +98,6 @@ class WabaConnection:
         payload.pop("document", None)
         payload["type"] = mime_main
         payload[mime_main] = pl
-
 
         return await self.send("messages", payload)
 
@@ -121,10 +116,11 @@ class WabaListener:
     async def handle_webhook(self, line_id: str, token: str, payload: dict):
         # prometheus metrics
         try:
-            with webhook_processing_seconds.labels(channel_type="waba", event_type="message").time():
+            with webhook_processing_seconds.labels(
+                channel_type="waba", event_type="message"
+            ).time():
                 from app.services.chat_service import ChatService
-        
-        
+
                 # Парсим структуру Meta
                 entries = payload.get("entry", [])
                 if not entries:
@@ -133,12 +129,12 @@ class WabaListener:
                 entry = entries[0]
                 changes = entry.get("changes", [{}])[0]
                 value = changes.get("value", {})
-        
+
                 if "messages" in value:
                     async with get_session() as db:
                         chat_service = ChatService(db)
                         await self._handle_incoming_message(line_id, value, chat_service, token)
-        
+
                 elif "statuses" in value:
                     await self._handle_message_status(line_id, value)
                 else:
@@ -148,20 +144,22 @@ class WabaListener:
             webhook_errors_total.labels(channel_type="waba", status="error").inc()
             raise
 
-
-
-    async def download_media(self, media_url: str, api_key: str) -> bytes:  # передавай полный url из webhook
+    async def download_media(
+        self, media_url: str, api_key: str
+    ) -> bytes:  # передавай полный url из webhook
 
         if not media_url:
             raise ValueError("media_url is empty")
 
         headers = {"D360-API-KEY": api_key}
 
-        if 'lookaside.fbsbx.com' in media_url:
+        if "lookaside.fbsbx.com" in media_url:
             # Проксируем через 360dialog
-            proxy_url = media_url.replace('https://lookaside.fbsbx.com', 'https://waba-v2.360dialog.io')
+            proxy_url = media_url.replace(
+                "https://lookaside.fbsbx.com", "https://waba-v2.360dialog.io"
+            )
             # Убери лишние слеши если есть (иногда \\)
-            proxy_url = proxy_url.replace('\\', '')
+            proxy_url = proxy_url.replace("\\", "")
         else:
             # Прямая ссылка — качаем как есть
             proxy_url = media_url
@@ -172,7 +170,9 @@ class WabaListener:
                 raise Exception(f"Failed: {resp.status_code} - {resp.text}")
             return resp.content
 
-    async def _handle_incoming_message(self, line_id: str, value: dict, chat_service: "ChatService", token: str):
+    async def _handle_incoming_message(
+        self, line_id: str, value: dict, chat_service: "ChatService", token: str
+    ):
         with webhook_processing_seconds.labels(channel_type="waba", event_type="message").time():
             db = chat_service.conv_repo.session
             repo = ChannelAccountRepository(db)
@@ -181,31 +181,28 @@ class WabaListener:
                 raise ValueError(f"No channel account for line {line_id}")
             creds = decrypt(account.credentials_encrypted["encrypted_data"])
             api_key = json.loads(creds)["api_key"]
-            creds_token =  json.loads(creds)["token"]
-            
-            
-            if not secrets.compare_digest(
-                str(creds_token).encode(), str(token).encode()
-            ):
+            creds_token = json.loads(creds)["token"]
+
+            if not secrets.compare_digest(str(creds_token).encode(), str(token).encode()):
                 raise HTTPException(status_code=403, detail="Secure token mismatch")
-    
+
             for msg in value.get("messages", []):
                 msg_id = msg["id"]
-    
+
                 dedup_key = f"waba_msg:{msg_id}"
                 if await rdb.get(dedup_key):
                     continue
                 await rdb.set(dedup_key, "1", ex=300)
-    
+
                 from_number = msg["from"]
                 msg_type = msg["type"]
-    
+
                 text = None
                 media_id = None
                 file_name = None
                 mime_type = None
                 file_bytes = None
-    
+
                 if msg_type == "text":
                     text = msg["text"]["body"]
                 elif msg_type in ["image", "audio", "video", "document"]:
@@ -234,25 +231,29 @@ class WabaListener:
                                 file_bytes=file_bytes,
                                 media_id=media_id,
                                 filename=file_name or f"{media_id}.bin",
-                                mime_type=mime_type or "application/octet-stream"
+                                mime_type=mime_type or "application/octet-stream",
                             )
                     text = media.get("caption", "")
-    
+
                 phone = f"+{from_number}"
-    
-                conv = await chat_service.conv_repo.get_conversations_by_phone(line_id, phone, "waba")
+
+                conv = await chat_service.conv_repo.get_conversations_by_phone(
+                    line_id, phone, "waba"
+                )
                 if not conv:
                     log.warning(f"Conversation not found for line {line_id}, phone {phone}")
                     continue
-    
+
                 media_items = []
                 if media_id:
-                    media_items = [{
-                        "id": str(media_id),
-                        "file_name": file_name,
-                        "mime_type": mime_type,
-                    }]
-    
+                    media_items = [
+                        {
+                            "id": str(media_id),
+                            "file_name": file_name,
+                            "mime_type": mime_type,
+                        }
+                    ]
+
                 message = await chat_service.save_incoming_waba(
                     conversation_id=conv.id,
                     external_id=msg_id,
@@ -260,7 +261,7 @@ class WabaListener:
                     media_items=media_items if media_items else None,
                     raw_data=value,
                 )
-    
+
                 ws_message = {
                     "id": str(message.id),
                     "text": message.text,
@@ -269,25 +270,8 @@ class WabaListener:
                     "phone": phone,
                     "media": media_items,
                 }
-    
-                await manager.send_new_message(conv.id, ws_message)
-    
-                crm_client = get_crm_client()
-                if crm_client:
-                    try:
-                        await crm_client.send_to_crm(
-                            line_id=line_id,
-                            conversation_id=conv.id,
-                            client_phone=phone,
-                            client_name="",
-                            text=text or "",
-                            message_id=str(message.id),
-                            channel_type="waba",
-                            media=[{"id": m["id"], "file_name": m["file_name"], "mime_type": m["mime_type"], "file_size": 0} for m
-                                   in media_items],
-                        )
-                    except Exception as e:
 
+                await manager.send_new_message(conv.id, ws_message)
 
     async def _handle_message_status(self, line_id: str, value: dict):
         """Обработка статусов сообщений"""
@@ -308,11 +292,16 @@ class WabaListener:
                 msg = await msg_repo.get_message_by_channel_msg_id(msg_id)
                 if msg:
                     await msg_repo.set_message_status(msg.id, status)
-                    await manager.send_message_status(str(msg.conversation_id), {
-                        "message_id": str(msg.id),
-                        "status": status,
-                        "mime_type": msg.raw_content.get("mime_type") if msg.raw_content else None
-                    })
+                    await manager.send_message_status(
+                        str(msg.conversation_id),
+                        {
+                            "message_id": str(msg.id),
+                            "status": status,
+                            "mime_type": msg.raw_content.get("mime_type")
+                            if msg.raw_content
+                            else None,
+                        },
+                    )
 
     async def _get_connection(self, line_id: str) -> WabaConnection:
         if line_id not in self.connections:
@@ -323,9 +312,7 @@ class WabaListener:
                     raise ValueError(f"No channel account for line {line_id}")
                 creds = decrypt(account.credentials_encrypted["encrypted_data"])
                 api_key = json.loads(creds)["api_key"]
-                self.connections[line_id] = WabaConnection(
-                    api_key, line_id=line_id
-                )
+                self.connections[line_id] = WabaConnection(api_key, line_id=line_id)
 
         return self.connections[line_id]
 

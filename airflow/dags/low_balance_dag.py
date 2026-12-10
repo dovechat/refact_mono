@@ -1,11 +1,12 @@
 """Low balance DAG: daily notification about low tenant balance."""
+
 import asyncio
 import logging
 from datetime import datetime
 
-from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 
+from airflow import DAG
 from core.config import settings
 from core.database import get_session
 from models.lines import Line  # noqa: F401

@@ -1,4 +1,5 @@
 """Admin API: audit log and dashboard stats."""
+
 from uuid import UUID
 
 from fastapi import APIRouter, Query
@@ -27,9 +28,7 @@ async def get_audit_log(
     admin: AdminUser,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
-    user_id: UUID | None = Query(
-        None, description="Фильтр по исполнителю"
-    ),
+    user_id: UUID | None = Query(None, description="Фильтр по исполнителю"),
     entity_type: str | None = Query(
         None,
         description="user | line | instance | billing | admin",

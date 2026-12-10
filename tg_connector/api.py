@@ -5,19 +5,18 @@ import logging
 import sys
 
 import qrcode
-
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-
-from kafka import start_kafka, stop_kafka
-from pool import pool
-from schemas import DeleteMessageRequest, EditMessageRequest, PhoneRequest, SendMessageRequest
-from core.config import settings
-from security import require_internal_token
-from sender import send_message
-from tg_client import TelegramClientWrapper
+from tg_connector.kafka import start_kafka, stop_kafka
+from tg_connector.pool import pool
+from tg_connector.security import require_internal_token
+from tg_connector.sender import send_message
 from telethon.tl.functions.contacts import ImportContactsRequest
 from telethon.tl.types import InputPhoneContact
+from tg_connector.tg_client import TelegramClientWrapper
+
+from core.config import settings
+from tg_connector.schemas import DeleteMessageRequest, EditMessageRequest, PhoneRequest, SendMessageRequest
 
 logging.basicConfig(level=logging.DEBUG, format="%(levelname)s: %(message)s", stream=sys.stdout)
 log = logging.getLogger("uvicorn")
@@ -56,6 +55,7 @@ async def shutdown():
 
 
 # ---- Auth (без изменений контракта) ----
+
 
 @app.post("/auth/start", dependencies=[Depends(require_internal_token)])
 async def start_auth(req: PhoneRequest):
@@ -123,7 +123,12 @@ async def start_qr_auth():
     qr_b64 = base64.b64encode(buf.getvalue()).decode()
 
     token = qr_login.url
-    _qr_state[token] = {"client": client, "qr_login": qr_login, "status": "pending", "temporary": True,}
+    _qr_state[token] = {
+        "client": client,
+        "qr_login": qr_login,
+        "status": "pending",
+        "temporary": True,
+    }
 
     asyncio.create_task(_wait_for_qr(token))
 
@@ -144,15 +149,15 @@ async def check_phone(req: PhoneRequest):
     log.info("\n\n ------ /prod/check-phone check_phone start")
     if not req.session_string:
         return {"error": "session_string required"}
-    client = TelegramClientWrapper(
-        session_string=req.session_string
-    )
+    client = TelegramClientWrapper(session_string=req.session_string)
     log.info(f"\n\n ------ check_phone client {client}")
     try:
         await client.connect()
-        result = await client(ImportContactsRequest([
-            InputPhoneContact(client_id=0, phone=req.phone, first_name="", last_name="")
-        ]))
+        result = await client(
+            ImportContactsRequest(
+                [InputPhoneContact(client_id=0, phone=req.phone, first_name="", last_name="")]
+            )
+        )
         exists = len(result.users) > 0
         user_id = result.users[0].id if exists else None
         res = {"exists": exists, "user_id": user_id}
@@ -162,7 +167,9 @@ async def check_phone(req: PhoneRequest):
         await client.disconnect()
         log.info("\n\n ------ check_phone finish")
 
+
 # ---- Пул активных telegram_user каналов (новое) ----
+
 
 @app.get("/status")
 async def status():
@@ -200,7 +207,9 @@ async def send_messages(req: SendMessageRequest):
 
         return {
             "status": "sent",
-            "channel_msg_id": ",".join(str(m.id) for m in sent) if isinstance(sent, list) else str(sent.id),
+            "channel_msg_id": ",".join(str(m.id) for m in sent)
+            if isinstance(sent, list)
+            else str(sent.id),
         }
 
     except Exception as e:

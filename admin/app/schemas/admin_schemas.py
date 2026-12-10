@@ -1,15 +1,16 @@
 """Pydantic schemas for admin service."""
+
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from enum import Enum
 
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
-
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 # ---------------------------------------------------------------------------
 # Общее
 # ---------------------------------------------------------------------------
+
 
 class PaginationParams(BaseModel):
     skip: int = Field(0, ge=0)
@@ -23,6 +24,7 @@ class MessageResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Пользователи / тенанты
 # ---------------------------------------------------------------------------
+
 
 class UserStatus(str, Enum):
     trial = "trial"
@@ -65,10 +67,12 @@ class ResetPasswordRequest(BaseModel):
 # Линии
 # ---------------------------------------------------------------------------
 
+
 class LineStatus(str, Enum):
     active = "active"
     disabled = "disabled"
     expired = "expired"
+
 
 class ChannelOut(BaseModel):
     id: uuid.UUID
@@ -77,6 +81,7 @@ class ChannelOut(BaseModel):
     connection_status: str | None = None
 
     model_config = {"from_attributes": True}
+
 
 class LineOut(BaseModel):
     id: uuid.UUID
@@ -106,6 +111,7 @@ class ExtendLineRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Инстансы Green API
 # ---------------------------------------------------------------------------
+
 
 class InstanceStatus(str, Enum):
     idle = "idle"
@@ -139,6 +145,7 @@ class CreateInstanceRequest(BaseModel):
     external_id: str = Field(..., description="ID инстанса у провайдера")
     token: str = Field("token", description="green auth token")
 
+
 class BulkCleanRequest(BaseModel):
     instance_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=100)
 
@@ -146,6 +153,7 @@ class BulkCleanRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Биллинг
 # ---------------------------------------------------------------------------
+
 
 class LedgerEntryOut(BaseModel):
     id: int
@@ -180,6 +188,7 @@ class AdjustmentRequest(BaseModel):
 # Аудит
 # ---------------------------------------------------------------------------
 
+
 class AuditLogOut(BaseModel):
     id: int
     tenant_id: uuid.UUID | None = None
@@ -204,6 +213,7 @@ class AuditLogListResponse(BaseModel):
 # Статистика (дашборд)
 # ---------------------------------------------------------------------------
 
+
 class AdminStatsOut(BaseModel):
     total_users: int
     active_users: int
@@ -227,12 +237,14 @@ class TenantShortOut(BaseModel):
 
 # === TARIFF SCHEMAS ===
 
+
 class TariffCreate(BaseModel):
     name: str
     channel_type: str
     period_days: int = Field(..., ge=1)
     price: Decimal = Field(..., ge=0)
     is_active: bool = True
+
 
 class TariffUpdate(BaseModel):
     name: str | None = None
@@ -244,6 +256,7 @@ class TariffUpdate(BaseModel):
 
 class TariffResponse(BaseModel):
     """Tariff info"""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -255,10 +268,10 @@ class TariffResponse(BaseModel):
     created_at: datetime | None = datetime.now(timezone.utc)
 
 
-
 # ---------------------------------------------------------------------------
 # Тенанты
 # ---------------------------------------------------------------------------
+
 
 class TenantStatus(str, Enum):
     active = "active"

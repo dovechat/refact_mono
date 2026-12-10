@@ -1,15 +1,17 @@
 import uuid
-from typing import Optional, List
+from typing import List, Optional
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.tenant_schemas import MembershipCreate
 from models.tenants import Membership
 from repo.base import BaseRepository
-from app.schemas.tenant_schemas import MembershipCreate
 
 
 class MembershipRepository(BaseRepository[Membership]):
     """Repository for managing memberships."""
+
     def __init__(self, session: AsyncSession):
         super().__init__(Membership, session)
 
@@ -17,23 +19,21 @@ class MembershipRepository(BaseRepository[Membership]):
         """Create new membership."""
         return await self.create(**data.model_dump())
 
-    async def get_by_user_and_tenant(self, user_id: uuid.UUID, tenant_id: uuid.UUID) -> Optional[Membership]:
+    async def get_by_user_and_tenant(
+        self, user_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> Optional[Membership]:
         """Get membership by user and tenant."""
         query = select(Membership).where(
-            Membership.user_id == user_id,
-            Membership.tenant_id == tenant_id
+            Membership.user_id == user_id, Membership.tenant_id == tenant_id
         )
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
     async def get_by_tenant(
-            self,
-            tenant_id: uuid.UUID,
-            skip: int = 0,
-            limit: int = 100,
-            role: Optional[str] = None
+        self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100, role: Optional[str] = None
     ) -> List[tuple]:
         from models.tenants import User
+
         query = (
             select(Membership, User.email)
             .join(User, User.id == Membership.user_id)

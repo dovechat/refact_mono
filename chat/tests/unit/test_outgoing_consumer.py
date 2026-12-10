@@ -29,6 +29,7 @@ def fake_session():
     @asynccontextmanager
     async def _cm():
         yield MagicMock()
+
     return _cm
 
 
@@ -37,6 +38,7 @@ def make_message(topic, value):
 
 
 # ---------- process_message ----------
+
 
 @pytest.mark.asyncio
 async def test_process_message_skips_already_sent_message(event_data):
@@ -90,6 +92,7 @@ async def test_process_message_delete_action(event_data):
 
 # ---------- ретраи ----------
 
+
 @pytest.mark.asyncio
 async def test_process_with_retries_succeeds_after_failures(event_data, fake_session):
     calls = []
@@ -100,9 +103,11 @@ async def test_process_with_retries_succeeds_after_failures(event_data, fake_ses
             raise RuntimeError("temporary")
         return None
 
-    with patch.object(outgoing_consumer, "get_session", fake_session), \
-         patch.object(outgoing_consumer, "process_message", new=AsyncMock(side_effect=flaky)), \
-         patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()):
+    with (
+        patch.object(outgoing_consumer, "get_session", fake_session),
+        patch.object(outgoing_consumer, "process_message", new=AsyncMock(side_effect=flaky)),
+        patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()),
+    ):
         ok, error = await outgoing_consumer.process_with_retries(event_data, "vk")
 
     assert ok is True
@@ -112,9 +117,13 @@ async def test_process_with_retries_succeeds_after_failures(event_data, fake_ses
 
 @pytest.mark.asyncio
 async def test_process_with_retries_exhausted(event_data, fake_session):
-    with patch.object(outgoing_consumer, "get_session", fake_session), \
-         patch.object(outgoing_consumer, "process_message", new=AsyncMock(side_effect=RuntimeError("boom"))), \
-         patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()):
+    with (
+        patch.object(outgoing_consumer, "get_session", fake_session),
+        patch.object(
+            outgoing_consumer, "process_message", new=AsyncMock(side_effect=RuntimeError("boom"))
+        ),
+        patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()),
+    ):
         ok, error = await outgoing_consumer.process_with_retries(event_data, "vk")
 
     assert ok is False
@@ -122,6 +131,7 @@ async def test_process_with_retries_exhausted(event_data, fake_session):
 
 
 # ---------- handle_message (DLT) ----------
+
 
 @pytest.mark.asyncio
 async def test_handle_message_commits_on_success(event_data, fake_session):
@@ -131,9 +141,11 @@ async def test_handle_message_commits_on_success(event_data, fake_session):
     dlt.send_and_wait = AsyncMock()
     message = make_message("vk_outgoing", event_data)
 
-    with patch.object(outgoing_consumer, "get_session", fake_session), \
-         patch.object(outgoing_consumer, "process_message", new=AsyncMock()), \
-         patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()):
+    with (
+        patch.object(outgoing_consumer, "get_session", fake_session),
+        patch.object(outgoing_consumer, "process_message", new=AsyncMock()),
+        patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()),
+    ):
         await outgoing_consumer.handle_message(consumer, dlt, message)
 
     consumer.commit.assert_awaited_once()
@@ -149,9 +161,13 @@ async def test_handle_message_sends_to_dlt_after_retries(event_data, fake_sessio
     dlt.send_and_wait = AsyncMock()
     message = make_message("vk_outgoing", event_data)
 
-    with patch.object(outgoing_consumer, "get_session", fake_session), \
-         patch.object(outgoing_consumer, "process_message", new=AsyncMock(side_effect=RuntimeError("boom"))), \
-         patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()):
+    with (
+        patch.object(outgoing_consumer, "get_session", fake_session),
+        patch.object(
+            outgoing_consumer, "process_message", new=AsyncMock(side_effect=RuntimeError("boom"))
+        ),
+        patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()),
+    ):
         await outgoing_consumer.handle_message(consumer, dlt, message)
 
     dlt.send_and_wait.assert_awaited_once()

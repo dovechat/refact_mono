@@ -3,9 +3,7 @@ import logging
 import sys
 
 from telethon import events
-
-from tg_client import TelegramClientWrapper
-
+from tg_connector.tg_client import TelegramClientWrapper
 
 logging.basicConfig(
     level=logging.INFO,

@@ -1,16 +1,19 @@
 """Unit tests for AdminInstanceService."""
+
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 
+from app.schemas.admin_schemas import BulkCleanRequest, CreateInstanceRequest
 from app.services.instance_service import AdminInstanceService
-from app.schemas.admin_schemas import CreateInstanceRequest, BulkCleanRequest
 from models.lines import InstanceStatus
 
 
-def make_uow(*, instance=None, instances=None, existing=None, idle_count=0, allocated_count=0, channels=None):
+def make_uow(
+    *, instance=None, instances=None, existing=None, idle_count=0, allocated_count=0, channels=None
+):
     uow = MagicMock()
     uow.commit = AsyncMock()
 
@@ -18,13 +21,17 @@ def make_uow(*, instance=None, instances=None, existing=None, idle_count=0, allo
     uow.instances.get_all = AsyncMock(return_value=instances or [])
     uow.instances.get_multi = AsyncMock(return_value=existing or [])
     uow.instances.count = AsyncMock(return_value=len(instances or []))
-    uow.instances.count_by_status = AsyncMock(side_effect=lambda s: {
-        "idle": idle_count,
-        "allocated": allocated_count,
-    }.get(s, 0))
-    uow.instances.create_instance = AsyncMock(side_effect=lambda provider, external_id, token=None: make_instance(
-        provider=provider, external_id=external_id
-    ))
+    uow.instances.count_by_status = AsyncMock(
+        side_effect=lambda s: {
+            "idle": idle_count,
+            "allocated": allocated_count,
+        }.get(s, 0)
+    )
+    uow.instances.create_instance = AsyncMock(
+        side_effect=lambda provider, external_id, token=None: make_instance(
+            provider=provider, external_id=external_id
+        )
+    )
     uow.instances.release = AsyncMock(side_effect=lambda i: setattr(i, "status", "idle") or i)
     uow.instances.delete = AsyncMock()
 
@@ -53,15 +60,16 @@ def make_instance(**kwargs):
 
 
 class TestListInstances:
-
     async def test_returns_instances_with_counts(self):
         instances = [make_instance(), make_instance()]
         uow = make_uow(instances=instances, idle_count=1, allocated_count=1)
         service = AdminInstanceService(uow)
 
         result = await service.list_instances(
-            skip=0, limit=100,
-            provider=None, status=None,
+            skip=0,
+            limit=100,
+            provider=None,
+            status=None,
             actor_id=uuid4(),
         )
 
@@ -71,7 +79,6 @@ class TestListInstances:
 
 
 class TestCreateInstance:
-
     async def test_creates_new_instance(self):
         uow = make_uow(existing=[])
         service = AdminInstanceService(uow)
@@ -82,7 +89,9 @@ class TestCreateInstance:
         )
 
         uow.instances.create_instance.assert_called_once_with(
-            provider="green", external_id="ext-123", token=uow.instances.create_instance.call_args.kwargs["token"]
+            provider="green",
+            external_id="ext-123",
+            token=uow.instances.create_instance.call_args.kwargs["token"],
         )
 
     async def test_raises_409_if_duplicate_external_id(self):
@@ -99,7 +108,6 @@ class TestCreateInstance:
 
 
 class TestCleanInstance:
-
     async def test_releases_instance(self):
         line_id = uuid4()
         inst = make_instance(status="allocated", allocated_to_line_id=line_id)
@@ -133,7 +141,6 @@ class TestCleanInstance:
 
 
 class TestBulkClean:
-
     async def test_cleans_all_found(self):
         inst1 = make_instance()
         inst2 = make_instance()
@@ -168,7 +175,6 @@ class TestBulkClean:
 
 
 class TestDeleteInstance:
-
     async def test_deletes_idle_instance(self):
         inst = make_instance(status="idle")
         uow = make_uow(instance=inst)

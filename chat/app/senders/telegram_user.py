@@ -1,13 +1,15 @@
-import httpx
 import logging
+
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.schemas.chat_schemas import MessageCreate
+from app.senders.base import BaseSender
 from core.config import settings
 from notification.notification_caller import notify_connection_error
-from app.senders.base import BaseSender
-from  app.schemas.chat_schemas import MessageCreate
-
 
 log = logging.getLogger(__name__)
+
 
 class TelegramUserSender(BaseSender):
     def __init__(self):
@@ -28,13 +30,17 @@ class TelegramUserSender(BaseSender):
         try:
             async with httpx.AsyncClient() as client:
                 response = await client.post(
-                    f"http://tg-connector:8000/{action}",
+                    f"{settings.tg_connector_url}/{action}",
                     json=payload,
                     headers={"X-Internal-Token": settings.internal_api_token},
                 )
                 response.raise_for_status()
                 result = response.json()
-                if not result.get("status") or result.get("status") not in ("sent", "edited", "deleted"):
+                if not result.get("status") or result.get("status") not in (
+                    "sent",
+                    "edited",
+                    "deleted",
+                ):
                     raise Exception(f"Telegram API error: {result}")
                 return result
 
@@ -50,12 +56,11 @@ class TelegramUserSender(BaseSender):
                 log.error(f"notify_connection_error failed: {ne}")
             raise
 
-
     async def send(self, data: MessageCreate, db: AsyncSession = None) -> dict:
         log.info(f"\n\n TelegramUserSender.send data.media={data.media} \n\n")
         self.db = db
         return await self.send_(
-            action = "send",
+            action="send",
             payload={
                 "line_id": str(self.line_id),
                 "phone": data.phone,
@@ -65,10 +70,12 @@ class TelegramUserSender(BaseSender):
         )
 
     async def edit(self, channel_msg_id: str, phone: str, text: str, db: AsyncSession = None):
-        # return await self.listener.edit_message_user(str(self.conv_id), phone, channel_msg_id, text)
+        # return await self.listener.edit_message_user(
+        #     str(self.conv_id), phone, channel_msg_id, text
+        # )
         self.db = db or self.db
         return await self.send_(
-            action = "edit",
+            action="edit",
             payload={
                 "line_id": str(self.line_id),
                 "phone": phone,
@@ -79,7 +86,9 @@ class TelegramUserSender(BaseSender):
 
     async def delete(self, channel_msg_id: str, phone: str, db: AsyncSession = None):
         # return await self.listener.delete_message_user(self.line_id, phone, channel_msg_id)
-        log.info(f"\n\n TelegramUserSender.delete channel_msg_id={channel_msg_id} phone={phone} \n\n")
+        log.info(
+            f"\n\n TelegramUserSender.delete channel_msg_id={channel_msg_id} phone={phone} \n\n"
+        )
         self.db = db or self.db
         return await self.send_(
             action="delete",

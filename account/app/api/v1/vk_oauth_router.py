@@ -1,21 +1,24 @@
+import logging
 import uuid
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
-from app.schemas.vk_oauth_schemas import VKOAuthStartResponse, VKOAuthConfirmRequest
-from app.services.vk_oauth_service import VKOAuthService
-from core.config import settings
+
 from app.core.dependencies import (
     check_tenant_access,
     get_channel_account_repo,
     get_line_repo,
 )
+from app.schemas.vk_oauth_schemas import VKOAuthConfirmRequest, VKOAuthStartResponse
+from app.services.vk_oauth_service import VKOAuthService
+from core.config import settings
 
-import logging
 log = logging.getLogger(__name__)
 
-vk_oauth_router = APIRouter(prefix="/tenants/{tenant_id}/lines/{line_id}/account/vk/oauth", tags=["vk_oauth"])
+vk_oauth_router = APIRouter(
+    prefix="/tenants/{tenant_id}/lines/{line_id}/account/vk/oauth", tags=["vk_oauth"]
+)
 
 
 def get_vk_oauth_service(
@@ -64,6 +67,4 @@ async def vk_oauth_confirm(
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     service: VKOAuthService = Depends(get_vk_oauth_service),
 ):
-    return await service.confirm_group(
-        body.payload, body.group_id, tenant_id, line_id
-    )
+    return await service.confirm_group(body.payload, body.group_id, tenant_id, line_id)

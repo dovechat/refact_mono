@@ -1,13 +1,13 @@
-import pytest
 from decimal import Decimal
+
+import pytest
 
 
 @pytest.mark.asyncio
 async def test_get_balance(client, test_tenant, token_with_tenant):
     """Test getting balance via API"""
     response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/billing/balance",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/billing/balance", headers=token_with_tenant
     )
 
     assert response.status_code == 200
@@ -22,28 +22,20 @@ async def test_get_balance(client, test_tenant, token_with_tenant):
 async def test_adjust_balance(client, test_tenant, token_with_tenant, token_headers):
     """Test manual balance adjustment"""
     from tests.conftest import get_test_db
-    from models.billing import BalanceLedger
 
+    from models.billing import BalanceLedger
 
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/billing/balance/adjust",
-        json={
-            "amount": 100.50,
-            "balance_type": "main",
-            "description": "Manual top-up for testing"
-        },
-        headers=token_with_tenant
+        json={"amount": 100.50, "balance_type": "main", "description": "Manual top-up for testing"},
+        headers=token_with_tenant,
     )
     assert response.status_code == 403
 
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/billing/balance/adjust",
-        json={
-            "amount": 100.50,
-            "balance_type": "main",
-            "description": "Manual top-up for testing"
-        },
-        headers=token_headers
+        json={"amount": 100.50, "balance_type": "main", "description": "Manual top-up for testing"},
+        headers=token_headers,
     )
     assert response.status_code == 200
     data = response.json()
@@ -53,6 +45,7 @@ async def test_adjust_balance(client, test_tenant, token_with_tenant, token_head
     # Cleanup ledger entries
     async with get_test_db() as session:
         from sqlalchemy import delete
+
         await session.execute(
             delete(BalanceLedger).where(BalanceLedger.tenant_id == test_tenant.id)
         )
@@ -60,6 +53,7 @@ async def test_adjust_balance(client, test_tenant, token_with_tenant, token_head
 
     # Reset balance to zero
     from models.billing import Balance
+
     async with get_test_db() as session:
         balance = await session.get(Balance, test_tenant.id)
         if balance:
@@ -67,26 +61,23 @@ async def test_adjust_balance(client, test_tenant, token_with_tenant, token_head
             balance.bonus_balance = Decimal("0.00")
             await session.commit()
 
+
 @pytest.mark.asyncio
 async def test_get_ledger_history(client, test_tenant, token_with_tenant, token_headers):
     """Test getting ledger history"""
     from tests.conftest import get_test_db
+
     from models.billing import BalanceLedger
 
     # First create adjustment to have history
     await client.post(
         f"/api/v1/tenants/{test_tenant.id}/billing/balance/adjust",
-        json={
-            "amount": 50.00,
-            "balance_type": "main",
-            "description": "Test entry"
-        },
-        headers=token_headers
+        json={"amount": 50.00, "balance_type": "main", "description": "Test entry"},
+        headers=token_headers,
     )
 
     response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/billing/balance/history",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/billing/balance/history", headers=token_with_tenant
     )
 
     assert response.status_code == 200
@@ -99,6 +90,7 @@ async def test_get_ledger_history(client, test_tenant, token_with_tenant, token_
     # Cleanup
     async with get_test_db() as session:
         from sqlalchemy import delete
+
         await session.execute(
             delete(BalanceLedger).where(BalanceLedger.tenant_id == test_tenant.id)
         )
@@ -106,6 +98,7 @@ async def test_get_ledger_history(client, test_tenant, token_with_tenant, token_
 
     # Reset balance
     from models.billing import Balance
+
     async with get_test_db() as session:
         balance = await session.get(Balance, test_tenant.id)
         if balance:
@@ -117,8 +110,7 @@ async def test_get_ledger_history(client, test_tenant, token_with_tenant, token_
 async def test_get_payments(client, test_tenant, token_with_tenant):
     """Test getting payment history"""
     response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/billing/payments",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/billing/payments", headers=token_with_tenant
     )
 
     assert response.status_code == 200
@@ -128,9 +120,11 @@ async def test_get_payments(client, test_tenant, token_with_tenant):
 @pytest.mark.asyncio
 async def test_update_payment_status(client, test_tenant, token_with_tenant, token_headers):
     """Test updating payment status"""
-    from tests.conftest import get_test_db
-    from models.billing import Payment
     from decimal import Decimal
+
+    from tests.conftest import get_test_db
+
+    from models.billing import Payment
 
     # Create test payment
     async with get_test_db() as session:
@@ -148,7 +142,7 @@ async def test_update_payment_status(client, test_tenant, token_with_tenant, tok
     response = await client.patch(
         f"/api/v1/tenants/{test_tenant.id}/billing/payments/{payment_id}",
         json={"status": "paid"},
-        headers=token_headers
+        headers=token_headers,
     )
 
     assert response.status_code == 200
@@ -156,14 +150,15 @@ async def test_update_payment_status(client, test_tenant, token_with_tenant, tok
     assert data["status"] == "paid"
 
     balance_resp = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/billing/balance",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/billing/balance", headers=token_with_tenant
     )
     assert Decimal(balance_resp.json()["main_balance"]) == Decimal("100.00")
 
     # Cleanup
-    from models.billing import Balance, BalanceLedger
     from sqlalchemy import delete
+
+    from models.billing import Balance, BalanceLedger
+
     async with get_test_db() as session:
         await session.execute(
             delete(BalanceLedger).where(BalanceLedger.tenant_id == test_tenant.id)
@@ -180,10 +175,7 @@ async def test_update_payment_status(client, test_tenant, token_with_tenant, tok
 @pytest.mark.asyncio
 async def test_get_tariffs(client, token_with_tenant):
     """Test getting tariffs list"""
-    response = await client.get(
-        "/api/v1/tariffs/",
-        headers=token_with_tenant
-    )
+    response = await client.get("/api/v1/tariffs/", headers=token_with_tenant)
 
     assert response.status_code == 200
     assert isinstance(response.json(), list)
@@ -193,6 +185,7 @@ async def test_get_tariffs(client, token_with_tenant):
 async def test_create_tariff(client, token_headers):
     """Test creating new tariff"""
     from tests.conftest import get_test_db
+
     from models.billing import Tariff
 
     response = await client.post(
@@ -202,9 +195,9 @@ async def test_create_tariff(client, token_headers):
             "channel_type": "telegram_bot",
             "period": 30,
             "price": 10.00,
-            "is_active": True
+            "is_active": True,
         },
-        headers=token_headers
+        headers=token_headers,
     )
 
     assert response.status_code == 201
@@ -227,9 +220,11 @@ async def test_create_tariff(client, token_headers):
 @pytest.mark.asyncio
 async def test_update_tariff(client, token_headers):
     """Test updating tariff"""
-    from tests.conftest import get_test_db
-    from models.billing import Tariff
     from decimal import Decimal
+
+    from tests.conftest import get_test_db
+
+    from models.billing import Tariff
 
     # Create test tariff
     async with get_test_db() as session:
@@ -238,7 +233,7 @@ async def test_update_tariff(client, token_headers):
             channel_type="vk",
             period_days=365,
             price=Decimal("100.00"),
-            is_active=True
+            is_active=True,
         )
         session.add(tariff)
         await session.commit()
@@ -248,7 +243,7 @@ async def test_update_tariff(client, token_headers):
     response = await client.patch(
         f"/api/v1/tariffs/{tariff_id}",
         json={"price": 120.00, "is_active": False},
-        headers=token_headers
+        headers=token_headers,
     )
 
     assert response.status_code == 200
@@ -267,8 +262,6 @@ async def test_update_tariff(client, token_headers):
 @pytest.mark.asyncio
 async def test_unauthorized_access(client, test_tenant):
     """Test that endpoints require authentication"""
-    response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/billing/balance"
-    )
+    response = await client.get(f"/api/v1/tenants/{test_tenant.id}/billing/balance")
 
     assert response.status_code == 403

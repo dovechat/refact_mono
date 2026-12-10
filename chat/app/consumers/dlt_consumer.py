@@ -1,16 +1,18 @@
-import json
 import asyncio
+import json
 import logging
 import uuid
+
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
+
+from app.core.log_filter import install_log_masking
+from app.schemas.chat_schemas import MessageCreate
+from app.services.chat_service import ChatService
+from app.services.crm_client import get_crm_client
 from core.config import settings
 from core.database import get_session
-from app.services.chat_service import ChatService
-from app.schemas.chat_schemas import MessageCreate, MessageDirection, MessageStatus
+from models.messages import MessageDirection, MessageStatus
 from schemas.auth_schemas import UserContext
-from app.core.log_filter import install_log_masking
-from app.services.crm_client import get_crm_client
-
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +22,7 @@ DLT_TOPICS = [DLT_TOPIC, INCOMING_DLT_TOPIC]
 DLT_GROUP_ID = "outgoing-dlt-group"
 MAX_RETRIES = 5
 RETRY_INTERVAL = 60
+
 
 async def process_dlt_message(
     event_data: dict,
@@ -47,6 +50,7 @@ async def process_dlt_message(
 async def process_dlt_incoming(event_data: dict, chat_service: ChatService):
     """Повтор входящего сообщения (формат incoming_consumer.process_message)."""
     from app.consumers.incoming_consumer import process_message as process_incoming
+
     await process_incoming(event_data, chat_service, get_crm_client())
 
 
@@ -55,8 +59,8 @@ async def start_dlt_consumer():
         *DLT_TOPICS,
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=DLT_GROUP_ID,
-        value_deserializer=lambda m: json.loads(m.decode('utf-8')),
-        auto_offset_reset='earliest',
+        value_deserializer=lambda m: json.loads(m.decode("utf-8")),
+        auto_offset_reset="earliest",
         enable_auto_commit=False,
     )
 
@@ -71,7 +75,7 @@ async def start_dlt_consumer():
 
     dlt_producer = AIOKafkaProducer(
         bootstrap_servers=settings.kafka_bootstrap_servers,
-        value_serializer=lambda v: json.dumps(v).encode('utf-8'),
+        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
     )
     await dlt_producer.start()
 
@@ -81,9 +85,7 @@ async def start_dlt_consumer():
             conv_id = event_data.get("conversation_id")
             attempt = event_data.get("_dlt_attempt", 0) + 1
             event_data["_dlt_attempt"] = attempt
-            log.info(
-                f"DLT retry attempt={attempt} conversation_id={conv_id}"
-            )
+            log.info(f"DLT retry attempt={attempt} conversation_id={conv_id}")
             try:
                 # новая сессия на каждую попытку
                 async with get_session() as db:
@@ -98,20 +100,16 @@ async def start_dlt_consumer():
                 log.error(f"DLT retry failed attempt={attempt}: {e}")
                 if attempt >= MAX_RETRIES:
                     log.error(
-                        f"DLT message dropped after {attempt} attempts "
-                        f"conversation_id={conv_id}"
+                        f"DLT message dropped after {attempt} attempts conversation_id={conv_id}"
                     )
                 else:
                     event_data["_error"] = str(e)
-                    await dlt_producer.send_and_wait(
-                        message.topic, value=event_data
-                    )
+                    await dlt_producer.send_and_wait(message.topic, value=event_data)
                 await consumer.commit()
                 await asyncio.sleep(RETRY_INTERVAL)
     finally:
         await consumer.stop()
         await dlt_producer.stop()
-
 
 
 if __name__ == "__main__":

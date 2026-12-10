@@ -7,7 +7,7 @@ x-airflow-common: &airflow-common
   env_file:
     - ../.env
   environment: &airflow-env
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://root:${AIRFLOW_DB_PASSWORD:?AIRFLOW_DB_PASSWORD}@db:5432/airflow
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-dchat:5432/airflow
     AIRFLOW__CORE__DAGS_FOLDER: /mono/airflow/dags
     AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?AIRFLOW_SECRET_KEY}
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
@@ -62,18 +62,6 @@ services:
     volumes:
       - ./auth_passwords.json:/app/auth_passwords.json
     command: ["airflow", "api-server"]
-
-  grafana:
-    image: grafana/grafana:latest
-    container_name: grafana
-    networks:
-      - account_dchat_net
-    ports:
-      - "3003:3000"
-    environment:
-      - GF_INSTALL_PLUGINS=grafana-clickhouse-datasource
-    volumes:
-      - grafana_data:/var/lib/grafana
 
 volumes:
   grafana_data:

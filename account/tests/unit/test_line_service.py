@@ -1,20 +1,19 @@
-import pytest
 import uuid
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, Mock
+
+import pytest
 from fastapi import HTTPException
 
-from app.services.line_service import LineService
 from app.schemas.line_schemas import (
     ChannelCreate,
-    ChannelType,
-    LineCreate,
-    LineUpdate,
-    LineResponse,
     LineListResponse,
-    SubscriptionPeriod
+    LineResponse,
+    LineUpdate,
+    SubscriptionPeriod,
 )
-from models.lines import LineStatus, InstanceStatus
+from app.services.line_service import LineService
+from models.lines import ChannelType, InstanceStatus
 
 
 @pytest.fixture
@@ -66,13 +65,15 @@ def line_service():
 # TODO: instance allocation not implemented — requires paid Green API account
 '''
 @pytest.mark.asyncio
-async def test_create_line_whatsapp_with_instance_allocation(line_service, mock_line, mock_instance):
+async def test_create_line_whatsapp_with_instance_allocation(
+    line_service, mock_line, mock_instance
+):
     """Test creating WhatsApp line allocates instance from pool"""
     tenant_id = uuid.uuid4()
 
     line_data = LineCreate(
         name="My WhatsApp",
-        channel_type=ChannelType.WHATSAPP_GREEN,
+        channel_type=ChannelType.whatsapp_green,
         subscription_period=SubscriptionPeriod.MONTH
     )
 
@@ -93,13 +94,15 @@ async def test_create_line_whatsapp_with_instance_allocation(line_service, mock_
 
 
 @pytest.mark.asyncio
-async def test_create_line_whatsapp_creates_new_instance_if_pool_empty(line_service, mock_line, mock_instance):
+async def test_create_line_whatsapp_creates_new_instance_if_pool_empty(
+    line_service, mock_line, mock_instance
+):
     """Test creating new instance when pool is empty"""
     tenant_id = uuid.uuid4()
 
     line_data = LineCreate(
         name="My WhatsApp",
-        channel_type=ChannelType.WHATSAPP_GREEN,
+        channel_type=ChannelType.whatsapp_green,
         subscription_period=SubscriptionPeriod.MONTH
     )
 
@@ -122,7 +125,7 @@ async def test_create_demo_line_sets_7_days_expiry(line_service, mock_line):
 
     line_data = LineCreate(
         name="Demo Line",
-        channel_type=ChannelType.TELEGRAM_BOT,
+        channel_type=ChannelType.telegram_bot,
         is_demo=True
     )
 
@@ -139,12 +142,14 @@ async def test_create_demo_line_sets_7_days_expiry(line_service, mock_line):
 
 # === GET TESTS ===
 
+
 @pytest.mark.asyncio
 async def test_get_lines_returns_list_with_calculated_fields(line_service, mock_line):
     """Test get_lines returns list with days_until_expiry and connection_status"""
     tenant_id = uuid.uuid4()
 
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta, timezone
+
     expires = datetime.now(timezone.utc) + timedelta(days=10)
     line_service.line_repo.get_lines_with_expires.return_value = [(mock_line, expires, [])]
 
@@ -187,6 +192,7 @@ async def test_get_line_not_found_raises_404(line_service):
 
 # === UPDATE TESTS ===
 
+
 @pytest.mark.asyncio
 async def test_update_line_success(line_service, mock_line):
     """Test updating line name"""
@@ -220,6 +226,7 @@ async def test_update_line_not_found_raises_404(line_service):
 
 
 # === DELETE TESTS ===
+
 
 @pytest.mark.asyncio
 async def test_delete_whatsapp_line_releases_instance(line_service, mock_line, mock_instance):
@@ -258,10 +265,14 @@ async def test_delete_line_not_found_raises_404(line_service):
 
 # === PARAMETRIZED TESTS ===
 
-@pytest.mark.parametrize("period,expected_days", [
-    (SubscriptionPeriod.MONTH, 30),
-    (SubscriptionPeriod.YEAR, 365),
-])
+
+@pytest.mark.parametrize(
+    "period,expected_days",
+    [
+        (SubscriptionPeriod.MONTH, 30),
+        (SubscriptionPeriod.YEAR, 365),
+    ],
+)
 @pytest.mark.asyncio
 async def test_expiry_calculation_for_periods(line_service, mock_line, period, expected_days):
     """Test expiry dates for different subscription periods"""
@@ -269,7 +280,7 @@ async def test_expiry_calculation_for_periods(line_service, mock_line, period, e
     line_id = mock_line.id
 
     channel_data = ChannelCreate(
-        channel_type=ChannelType.TELEGRAM_BOT,
+        channel_type=ChannelType.telegram_bot,
         subscription_period=period,
     )
 
@@ -292,7 +303,7 @@ async def test_expiry_calculation_for_periods(line_service, mock_line, period, e
     await line_service.add_channel(line_id, tenant_id, channel_data, mock_user_ctx)
 
     call_args = line_service.channel_account_repo.create_account.call_args[1]
-    expires_at = call_args['expires_at']
+    expires_at = call_args["expires_at"]
 
     expected_expiry = datetime.now(timezone.utc) + timedelta(days=expected_days)
     assert abs((expires_at - expected_expiry).total_seconds()) < 5

@@ -1,26 +1,29 @@
 # app/services/member_service.py
-from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
+import logging
+import secrets
+from typing import List
 from urllib.parse import urlencode
 from uuid import UUID
-from typing import List, Optional
-import logging
 
+from fastapi import HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.repositories.line_repo import LineRepository
 from app.repositories.membership_repo import MembershipRepository
 from app.repositories.permission_repo import PermissionRepository
-from repo.user import UserRepository
-from app.repositories.line_repo import LineRepository
 from app.schemas.member_schemas import (
+    LinePermissionCreate,
+    LinePermissionResponse,
     MemberCreate,
     MemberResponse,
-    LinePermissionCreate,
-    LinePermissionResponse
 )
 from core.config import settings
 from core.revocation import revoke_access
+from core.security import get_password_hash
 from infra.email.sender import ManagerSender
-from services.auth_service import create_invite_token
-from models.tenants import Membership, ResourcePermission, User
+from models.tenants import User
+from repo.user import UserRepository
+from core.invite_tokens import create_invite_token
 
 log = logging.getLogger(__name__)
 
@@ -35,10 +38,9 @@ class MemberService:
 
     async def _create_user_and_send_invite(self, email: str) -> User:
         """Создать пользователя и отправить приглашение"""
+        random_hash = get_password_hash(secrets.token_urlsafe(32))
         user = await self.user_repo.create(
-            email=email,
-            password_hash=None,
-            status="inactive"
+            email=email, password_hash=random_hash, status="inactive"
         )
 
         token = await create_invite_token(user.id)
@@ -62,10 +64,7 @@ class MemberService:
 
         # Создаем членство
         member = await self.member_repo.create(
-            user_id=user.id,
-            tenant_id=tenant_id,
-            role=data.role,
-            is_active=True
+            user_id=user.id, tenant_id=tenant_id, role=data.role, is_active=True
         )
 
         return MemberResponse.model_validate(member)
@@ -95,7 +94,9 @@ class MemberService:
         await self.member_repo.delete(member)
         await revoke_access(user_id, tenant_id)
 
-    async def add_line_permission(self, tenant_id: UUID, data: LinePermissionCreate) -> LinePermissionResponse:
+    async def add_line_permission(
+        self, tenant_id: UUID, data: LinePermissionCreate
+    ) -> LinePermissionResponse:
         """Выдать доступ к линии"""
         # Проверяем, что линия принадлежит тенанту
         line = await self.line_repo.get_by_id(data.line_id)
@@ -113,27 +114,22 @@ class MemberService:
             tenant_id=tenant_id,
             resource_type="line",
             resource_id=data.line_id,
-            action=data.action
+            action=data.action,
         )
 
         return LinePermissionResponse(
-            user_id=permission.user_id,
-            line_id=permission.resource_id,
-            action=permission.action
+            user_id=permission.user_id, line_id=permission.resource_id, action=permission.action
         )
 
-    async def get_line_permissions(self, tenant_id: UUID, user_id: UUID) -> List[LinePermissionResponse]:
+    async def get_line_permissions(
+        self, tenant_id: UUID, user_id: UUID
+    ) -> List[LinePermissionResponse]:
         """Получить список доступов к линиям для сотрудника"""
         permissions = await self.permission_repo.get_by_user_and_resource_type(
-            user_id=user_id,
-            resource_type="line"
+            user_id=user_id, resource_type="line"
         )
         return [
-            LinePermissionResponse(
-                user_id=p.user_id,
-                line_id=p.resource_id,
-                action=p.action
-            )
+            LinePermissionResponse(user_id=p.user_id, line_id=p.resource_id, action=p.action)
             for p in permissions
             if p.tenant_id == tenant_id
         ]
@@ -141,10 +137,7 @@ class MemberService:
     async def remove_line_permission(self, tenant_id: UUID, user_id: UUID, line_id: UUID):
         """Отозвать доступ к линии"""
         permission = await self.permission_repo.get_by_user_and_resource(
-            user_id=user_id,
-            resource_type="line",
-            resource_id=line_id,
-            tenant_id=tenant_id
+            user_id=user_id, resource_type="line", resource_id=line_id, tenant_id=tenant_id
         )
         if not permission:
             raise HTTPException(status_code=404, detail="Permission not found")

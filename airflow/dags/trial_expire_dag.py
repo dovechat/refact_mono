@@ -1,13 +1,14 @@
 """Trial Expire DAG: daily cleanup of trial users older than 2 days."""
+
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 from sqlalchemy import select
 
+from airflow import DAG
 from core.config import settings
 from core.database import get_session
 from models.lines import LineStatus
@@ -28,7 +29,7 @@ from services.cleanup_service import CleanupService
 
 log = logging.getLogger("airflow.task")
 
-TG_CONNECTOR_URL = "http://tg-connector:8000"
+TG_CONNECTOR_URL = settings.tg_connector_url
 TRIAL_DAYS = 2
 ERR = "\n\n !!! --- ERROR --- !!! airflow/dags/trial_expire_dag.py"
 
@@ -48,17 +49,11 @@ async def _stop_tg_channel(line_id) -> None:
                 headers={"X-Internal-Token": settings.internal_api_token},
             )
     except Exception as e:
-        log.error(
-            f"{ERR} _stop_tg_channel stop failed line={line_id} e={e}\n\n"
-        )
+        log.error(f"{ERR} _stop_tg_channel stop failed line={line_id} e={e}\n\n")
 
 
 async def _expire_trial_users(now: datetime) -> None:
-    cutoff = (
-        (now - timedelta(days=TRIAL_DAYS))
-        .astimezone(timezone.utc)
-        .replace(tzinfo=None)
-    )
+    cutoff = (now - timedelta(days=TRIAL_DAYS)).astimezone(timezone.utc).replace(tzinfo=None)
 
     async with get_session() as session:
         user_repo = UserRepository(session)
@@ -114,9 +109,7 @@ async def _expire_trial_users(now: datetime) -> None:
                     for channel in channels:
                         channel_type = channel.channel_type.value
                         try:
-                            await line_repo.update(
-                                line, status=LineStatus.expired
-                            )
+                            await line_repo.update(line, status=LineStatus.expired)
                             await cleanup_service.cleanup_line(
                                 line.id,
                                 channel_type=channel_type,
@@ -159,9 +152,7 @@ async def _expire_trial_users(now: datetime) -> None:
 
 
 def expire_trial_users_task(**context):
-    execution_date = (
-        context.get("logical_date") or datetime.now(timezone.utc)
-    )
+    execution_date = context.get("logical_date") or datetime.now(timezone.utc)
     asyncio.run(_expire_trial_users(execution_date))
 
 

@@ -1,16 +1,16 @@
 """Unit tests for AdminBillingService."""
+
 from datetime import datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
-
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 
-from app.services.billing_service import AdminBillingService
 from app.schemas.admin_schemas import AdjustmentRequest
+from app.services.billing_service import AdminBillingService
 
 
 def make_uow(*, entries=None, balance=None):
@@ -40,15 +40,17 @@ def make_entry(**kwargs):
 
 
 class TestGetLedger:
-
     async def test_returns_entries(self):
         entries = [make_entry(), make_entry()]
         uow = make_uow(entries=entries)
         service = AdminBillingService(uow)
 
         result = await service.get_ledger(
-            skip=0, limit=100,
-            tenant_id=None, operation_type=None, balance_type=None,
+            skip=0,
+            limit=100,
+            tenant_id=None,
+            operation_type=None,
+            balance_type=None,
             actor_id=uuid4(),
         )
 
@@ -61,8 +63,11 @@ class TestGetLedger:
 
         with pytest.raises(HTTPException) as exc_info:
             await service.get_ledger(
-                skip=0, limit=100,
-                tenant_id=None, operation_type="nonexistent", balance_type=None,
+                skip=0,
+                limit=100,
+                tenant_id=None,
+                operation_type="nonexistent",
+                balance_type=None,
                 actor_id=uuid4(),
             )
 
@@ -74,15 +79,17 @@ class TestGetLedger:
 
         for op_type in ["deposit", "charge", "adjustment", "bonus_grant", "refund"]:
             result = await service.get_ledger(
-                skip=0, limit=10,
-                tenant_id=None, operation_type=op_type, balance_type=None,
+                skip=0,
+                limit=10,
+                tenant_id=None,
+                operation_type=op_type,
+                balance_type=None,
                 actor_id=uuid4(),
             )
             assert result.total == 0
 
 
 class TestGetBalance:
-
     async def test_returns_main_and_bonus(self):
         uow = make_uow(balance=SimpleNamespace(main_balance=500.0, bonus_balance=50.0))
         service = AdminBillingService(uow)
@@ -103,7 +110,6 @@ class TestGetBalance:
 
 
 class TestCreateAdjustment:
-
     async def test_creates_adjustment(self):
         uow = make_uow()
         service = AdminBillingService(uow)

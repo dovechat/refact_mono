@@ -1,11 +1,13 @@
+import logging
 import uuid
 from datetime import timedelta
 from io import BytesIO
+
+from fastapi import UploadFile
 from minio import Minio
 from minio.error import S3Error
-from fastapi import UploadFile
+
 from core.config import settings
-import logging
 
 log = logging.getLogger("uvicorn.error")
 

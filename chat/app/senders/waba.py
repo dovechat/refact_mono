@@ -1,11 +1,14 @@
 import logging
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from core.config import settings
-from app.senders.base import BaseSender
-from app.schemas.chat_schemas import MessageCreate
+
 from app.consumers.waba import WabaConnection
+from app.schemas.chat_schemas import MessageCreate
+from app.senders.base import BaseSender
+from core.config import settings
 
 log = logging.getLogger(__name__)
+
 
 class WabaSender(BaseSender):
     def __init__(self):
@@ -29,13 +32,18 @@ class WabaSender(BaseSender):
     async def send(self, data: MessageCreate, db: AsyncSession = None) -> dict:
         conn = WabaConnection(api_key=self.creds["api_key"], db=db)
 
-        clean_phone = data.phone.lstrip('+')
+        clean_phone = data.phone.lstrip("+")
 
         if data.media:
             results = []
             for m in data.media:
                 file_url = f"{settings.s3_public_base_url}/{m['id']}"
-                result = await conn.send_file(clean_phone, file_url, m.get("mime_type") or "application/octet-stream", data.text)
+                result = await conn.send_file(
+                    clean_phone,
+                    file_url,
+                    m.get("mime_type") or "application/octet-stream",
+                    data.text,
+                )
                 results.append(result)
             return results[-1] if results else None
         elif data.template:
@@ -48,7 +56,14 @@ class WabaSender(BaseSender):
         else:
             return await conn.send_message(clean_phone, data.text)
 
-    async def send_template(self, phone: str, template_name: str, language: str = "ru", components: list | None = None, db: AsyncSession = None) -> dict:
+    async def send_template(
+        self,
+        phone: str,
+        template_name: str,
+        language: str = "ru",
+        components: list | None = None,
+        db: AsyncSession = None,
+    ) -> dict:
         conn = WabaConnection(api_key=self.creds["api_key"], db=db)
-        clean_phone = phone.lstrip('+')
+        clean_phone = phone.lstrip("+")
         return await conn.send_template(clean_phone, template_name, language, components)

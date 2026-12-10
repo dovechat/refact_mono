@@ -1,13 +1,13 @@
-from aiokafka import AIOKafkaProducer
 import json
-import os
+
+from aiokafka import AIOKafkaProducer
 
 from core.config import settings
-
 
 producer = AIOKafkaProducer(
     bootstrap_servers=settings.kafka_bootstrap_servers,
 )
+
 
 async def start_kafka():
     await producer.start()

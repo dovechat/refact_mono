@@ -1,8 +1,11 @@
 import uuid
 from datetime import datetime
 from typing import List
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from models.lines import LineStatus
 from models.messages import MessageDirection, MessageStatus
+
 
 class ConversationCreate(BaseModel):
     line_id: uuid.UUID
@@ -10,7 +13,7 @@ class ConversationCreate(BaseModel):
     crm_chat_id: str | None = None
     client_phone: str | None = None
     meta: dict | None = None
-    
+
 
 class MessageCreate(BaseModel):
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
@@ -47,7 +50,7 @@ class MessageResponse(BaseModel):
     conversation_id: uuid.UUID
     channel_msg_id: str | None = None
     direction: MessageDirection
-    status: MessageStatus
+    status: MessageStatus | None = None
     text: str | None = None
     raw_content: dict | None = None
     created_at: datetime
@@ -117,6 +120,7 @@ class ConversationCloseRequest(BaseModel):
 
 # ------ VK ------
 
+
 class VkMessage(BaseModel):
     id: int
     date: int
@@ -146,6 +150,7 @@ class CrmMessageIn(BaseModel):
     user_id: uuid.UUID
     user_email: str
 
+
 class CrmMessageOut(BaseModel):
     line_id: uuid.UUID
     client_phone: str
@@ -157,6 +162,7 @@ class CrmMessageOut(BaseModel):
     channel_type: str
     channel_account_id: uuid.UUID | None
     media: list[dict] = []
+
 
 class MessageEditRequest(BaseModel):
     text: str

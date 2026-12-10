@@ -1,31 +1,31 @@
+import logging
 import uuid
+from datetime import datetime, timezone
 
-from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
+
 from models.lines import LineStatus
 from repo.line_repo import ChannelAccountRepository, LineRepository
 from schemas.line_schemas import (
-    LineResponse,
     LineListResponse,
+    LineResponse,
 )
-from schemas.auth_schemas import UserContext
 
-import logging
 log = logging.getLogger("uvicorn.error")
 
-class LineService:
 
+class LineService:
     def __init__(
-            self,
-            channel_account_repo: ChannelAccountRepository,
-            line_repo: LineRepository,
+        self,
+        channel_account_repo: ChannelAccountRepository,
+        line_repo: LineRepository,
     ) -> None:
         self.channel_account_repo = channel_account_repo
         self.line_repo = line_repo
 
     async def get_lines(
-            self,
-            tenant_id: uuid.UUID,
+        self,
+        tenant_id: uuid.UUID,
     ) -> list[LineListResponse]:
         lines = await self.line_repo.get_lines_by_tenant(tenant_id)
         log.info(f"******** service lines tenant_id {tenant_id}")
@@ -45,17 +45,17 @@ class LineService:
             line_dict = {
                 **line.__dict__,
                 "days_until_expiry": days_until_expiry,
-                "connection_status": connection_status
+                "connection_status": connection_status,
             }
-            
+
             result.append(LineListResponse.model_validate(line_dict))
         log.info(result)
         return result
 
     async def get_line(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
+        self,
+        line_id: uuid.UUID,
+        tenant_id: uuid.UUID,
     ) -> LineResponse:
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
         if not line:
@@ -104,12 +104,14 @@ class LineService:
                     log.info(f"Line {line.id} expired (all channels expired)")
 
                 log.info(f"Channel {channel.id} (line {line.id}) expired")
-                results["expired_channels"].append({
-                    "channel": channel,
-                    "line": line,
-                    "line_expired": line_expired,
-                    "all_channels": all_channels,
-                })
+                results["expired_channels"].append(
+                    {
+                        "channel": channel,
+                        "line": line,
+                        "line_expired": line_expired,
+                        "all_channels": all_channels,
+                    }
+                )
                 results["expired"] += 1
             except Exception as e:
                 log.error(f"Error expiring channel {channel.id}: {e}")

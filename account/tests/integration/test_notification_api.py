@@ -1,13 +1,13 @@
-import pytest
-from httpx import AsyncClient
 from uuid import uuid4
-from sqlalchemy import select
 
+import pytest
+from sqlalchemy import select
 from tests.conftest import get_test_db
+
 from models.notifications import (
+    NotificationChannel,
     NotificationSettings,
     NotificationType,
-    NotificationChannel,
 )
 
 
@@ -15,12 +15,7 @@ class TestNotificationSettingsAPI:
     """Интеграционные тесты API настроек уведомлений"""
 
     @pytest.mark.asyncio
-    async def test_create_settings_success(
-        self, 
-        client, 
-        token_with_tenant, 
-        test_tenant
-    ):
+    async def test_create_settings_success(self, client, token_with_tenant, test_tenant):
         """Создание настройки уведомлений"""
         # Arrange
         payload = {
@@ -51,14 +46,8 @@ class TestNotificationSettingsAPI:
             assert "id" in data
             assert "created_at" in data
 
-
     @pytest.mark.asyncio
-    async def test_create_settings_duplicate(
-        self, 
-        client, 
-        token_with_tenant,
-        test_tenant
-    ):
+    async def test_create_settings_duplicate(self, client, token_with_tenant, test_tenant):
         """Попытка создать дубликат настройки"""
         # Arrange - создаем первую настройку в БД
         async with get_test_db() as session:
@@ -91,12 +80,7 @@ class TestNotificationSettingsAPI:
         assert "already exist" in response.json()["detail"]
 
     @pytest.mark.asyncio
-    async def test_get_all_settings(
-        self, 
-        client, 
-        token_with_tenant,
-        test_tenant
-    ):
+    async def test_get_all_settings(self, client, token_with_tenant, test_tenant):
         """Получение всех настроек тенанта"""
         # Arrange - создаем несколько настроек в БД
         async with get_test_db() as session:
@@ -131,12 +115,7 @@ class TestNotificationSettingsAPI:
         assert any(s["notification_type"] == "low_balance" for s in data)
 
     @pytest.mark.asyncio
-    async def test_create_settings_invalid_email(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_create_settings_invalid_email(self, client, token_with_tenant, test_tenant):
         """Валидация email"""
         # Arrange
         payload = {
@@ -157,12 +136,7 @@ class TestNotificationSettingsAPI:
         assert response.status_code == 422
 
     @pytest.mark.asyncio
-    async def test_create_settings_invalid_telegram(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_create_settings_invalid_telegram(self, client, token_with_tenant, test_tenant):
         """Валидация telegram chat_id"""
         # Arrange
         payload = {
@@ -183,12 +157,7 @@ class TestNotificationSettingsAPI:
         assert response.status_code == 422
 
     @pytest.mark.asyncio
-    async def test_create_settings_invalid_phone(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_create_settings_invalid_phone(self, client, token_with_tenant, test_tenant):
         """Валидация телефона"""
         # Arrange
         payload = {
@@ -209,12 +178,7 @@ class TestNotificationSettingsAPI:
         assert response.status_code == 422
 
     @pytest.mark.asyncio
-    async def test_get_settings_by_id(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_get_settings_by_id(self, client, token_with_tenant, test_tenant):
         """Получение конкретной настройки по ID"""
         # Arrange
         async with get_test_db() as session:
@@ -243,12 +207,7 @@ class TestNotificationSettingsAPI:
         assert data["notification_type"] == "line_expiration"
 
     @pytest.mark.asyncio
-    async def test_get_settings_by_id_not_found(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_get_settings_by_id_not_found(self, client, token_with_tenant, test_tenant):
         """Получение несуществующей настройки"""
         # Act
         response = await client.get(
@@ -260,12 +219,7 @@ class TestNotificationSettingsAPI:
         assert response.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_update_settings(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_update_settings(self, client, token_with_tenant, test_tenant):
         """Обновление настройки"""
         # Arrange
         async with get_test_db() as session:
@@ -308,12 +262,7 @@ class TestNotificationSettingsAPI:
             assert updated.target == "new@example.com"
 
     @pytest.mark.asyncio
-    async def test_update_settings_not_found(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_update_settings_not_found(self, client, token_with_tenant, test_tenant):
         """Обновление несуществующей настройки"""
         # Arrange
         payload = {"enabled": False}
@@ -329,12 +278,7 @@ class TestNotificationSettingsAPI:
         assert response.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_delete_settings(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_delete_settings(self, client, token_with_tenant, test_tenant):
         """Удаление настройки"""
         # Arrange
         async with get_test_db() as session:
@@ -367,12 +311,7 @@ class TestNotificationSettingsAPI:
             assert deleted is None
 
     @pytest.mark.asyncio
-    async def test_delete_settings_not_found(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_delete_settings_not_found(self, client, token_with_tenant, test_tenant):
         """Удаление несуществующей настройки"""
         # Act
         response = await client.delete(
@@ -388,16 +327,12 @@ class TestNotificationHistoryAPI:
     """Интеграционные тесты API истории уведомлений"""
 
     @pytest.mark.asyncio
-    async def test_get_notification_history(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_get_notification_history(self, client, token_with_tenant, test_tenant):
         """Получение истории уведомлений"""
         # Arrange - создаем несколько логов
         async with get_test_db() as session:
             from models.notifications import NotificationLog
+
             log1 = NotificationLog(
                 tenant_id=test_tenant.id,
                 notification_type=NotificationType.line_expiration,
@@ -432,15 +367,13 @@ class TestNotificationHistoryAPI:
 
     @pytest.mark.asyncio
     async def test_get_notification_history_with_filter(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
+        self, client, token_with_tenant, test_tenant
     ):
         """Получение истории с фильтром по типу"""
         # Arrange
         async with get_test_db() as session:
             from models.notifications import NotificationLog
+
             log1 = NotificationLog(
                 tenant_id=test_tenant.id,
                 notification_type=NotificationType.line_expiration,
@@ -474,15 +407,13 @@ class TestNotificationHistoryAPI:
 
     @pytest.mark.asyncio
     async def test_get_notification_history_with_pagination(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
+        self, client, token_with_tenant, test_tenant
     ):
         """Получение истории с пагинацией"""
         # Arrange - создаем 5 логов
         async with get_test_db() as session:
             from models.notifications import NotificationLog
+
             logs = [
                 NotificationLog(
                     tenant_id=test_tenant.id,
@@ -525,12 +456,7 @@ class TestNotificationHistoryAPI:
         assert ids1.isdisjoint(ids2)
 
     @pytest.mark.asyncio
-    async def test_get_notification_history_empty(
-            self,
-            client,
-            token_with_tenant,
-            test_tenant
-    ):
+    async def test_get_notification_history_empty(self, client, token_with_tenant, test_tenant):
         """Получение истории когда нет уведомлений"""
         # Act
         response = await client.get(

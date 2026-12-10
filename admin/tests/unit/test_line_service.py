@@ -1,4 +1,5 @@
 """Unit tests for AdminLineService."""
+
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -6,8 +7,8 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from app.schemas.admin_schemas import ExtendLineRequest, LineStatus, SetLineStatusRequest
 from app.services.line_service import AdminLineService
-from app.schemas.admin_schemas import SetLineStatusRequest, ExtendLineRequest, LineStatus
 
 
 def make_uow(*, line=None, lines=None, total=0, channel_expires_at=None):
@@ -38,23 +39,23 @@ def make_line(**kwargs):
     line.channel_type = kwargs.get("channel_type", "whatsapp_green")
     line.status = kwargs.get("status", "active")
     line.is_demo = kwargs.get("is_demo", False)
-    line.expires_at = kwargs.get(
-        "expires_at", datetime.now(timezone.utc) + timedelta(days=30)
-    )
+    line.expires_at = kwargs.get("expires_at", datetime.now(timezone.utc) + timedelta(days=30))
     line.created_at = None
     return line
 
 
 class TestListLines:
-
     async def test_returns_lines(self):
         lines = [make_line(), make_line()]
         uow = make_uow(lines=lines, total=2)
         service = AdminLineService(uow)
 
         result = await service.list_lines(
-            skip=0, limit=100,
-            tenant_id=None, channel_type=None, status=None,
+            skip=0,
+            limit=100,
+            tenant_id=None,
+            channel_type=None,
+            status=None,
             actor_id=uuid4(),
             name=None,
         )
@@ -68,20 +69,26 @@ class TestListLines:
         service = AdminLineService(uow)
 
         await service.list_lines(
-            skip=0, limit=10,
-            tenant_id=tid, channel_type="telegram_bot", status="active",
+            skip=0,
+            limit=10,
+            tenant_id=tid,
+            channel_type="telegram_bot",
+            status="active",
             actor_id=uuid4(),
             name=None,
         )
 
         uow.lines.get_all_lines.assert_called_once_with(
-            skip=0, limit=10,
-            tenant_id=tid, channel_type="telegram_bot", status="active", name=None,
+            skip=0,
+            limit=10,
+            tenant_id=tid,
+            channel_type="telegram_bot",
+            status="active",
+            name=None,
         )
 
 
 class TestGetLine:
-
     async def test_returns_line(self):
         line = make_line()
         uow = make_uow(line=line)
@@ -102,7 +109,6 @@ class TestGetLine:
 
 
 class TestSetLineStatus:
-
     async def test_changes_status(self):
         line = make_line(status="active")
         uow = make_uow(line=line)
@@ -147,7 +153,6 @@ class TestSetLineStatus:
 
 
 class TestExtendLine:
-
     async def test_extends_from_current_expiry(self):
         future = datetime.now(timezone.utc) + timedelta(days=10)
         line = make_line(expires_at=future)

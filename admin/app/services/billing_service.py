@@ -1,29 +1,28 @@
 """Admin service: billing operations."""
-import uuid
-import logging
 
+import logging
+import uuid
 from decimal import Decimal
+
 from fastapi import HTTPException, status
 
 from app.core.uow import AdminUnitOfWork
 from app.schemas.admin_schemas import (
     AdjustmentRequest,
     BalanceOut,
-    LedgerListResponse,
     LedgerEntryOut,
+    LedgerListResponse,
     MessageResponse,
     TariffCreate,
     TariffResponse,
     TariffUpdate,
 )
 from models.billing import LedgerOperationType
-from models.tenants import UserStatus
 
 log = logging.getLogger("uvicorn.error")
 
 
 class AdminBillingService:
-
     def __init__(self, uow: AdminUnitOfWork) -> None:
         self._uow = uow
 
@@ -67,22 +66,30 @@ class AdminBillingService:
         return BalanceOut(main=balance.main_balance, bonus=balance.bonus_balance)
 
     async def create_adjustment(
-            self,
-            tenant_id: uuid.UUID,
-            request: AdjustmentRequest,
-            actor_id: uuid.UUID,
+        self,
+        tenant_id: uuid.UUID,
+        request: AdjustmentRequest,
+        actor_id: uuid.UUID,
     ) -> MessageResponse:
         # get current balance
         balance = await self._uow.balance.get_by_tenant(tenant_id)
         if balance is None:
-            balance = await self._uow.balance.create(tenant_id=tenant_id, main_balance=0, bonus_balance=0)
+            balance = await self._uow.balance.create(
+                tenant_id=tenant_id, main_balance=0, bonus_balance=0
+            )
 
-        new_main = balance.main_balance + Decimal(
-            str(request.amount)) if request.balance_type == "main" else balance.main_balance
-        new_bonus = balance.bonus_balance + Decimal(
-            str(request.amount)) if request.balance_type == "bonus" else balance.bonus_balance
+        new_main = (
+            balance.main_balance + Decimal(str(request.amount))
+            if request.balance_type == "main"
+            else balance.main_balance
+        )
+        new_bonus = (
+            balance.bonus_balance + Decimal(str(request.amount))
+            if request.balance_type == "bonus"
+            else balance.bonus_balance
+        )
 
-        # check if icoming amount is anough to give a bonus 
+        # check if icoming amount is anough to give a bonus
         if request.amount >= 10000 and request.balance_type == "main":
             new_bonus += Decimal(str(request.amount)) * Decimal("0.1")
         await self._uow.billing.update(balance, main_balance=new_main, bonus_balance=new_bonus)
@@ -120,20 +127,25 @@ class AdminBillingService:
             f"Admin {actor_id}: adjustment {request.amount} ({request.balance_type}) "
             f"for tenant {tenant_id}: {request.description}"
         )
-        return MessageResponse(message=f"Adjustment created: {request.amount} on {request.balance_type} balance")
-
+        return MessageResponse(
+            message=f"Adjustment created: {request.amount} on {request.balance_type} balance"
+        )
 
     async def get_tenants(self):
-        return await self._uow.tenants.get_multi(limit=1000, order_by=[('name', 'asc')])
+        return await self._uow.tenants.get_multi(limit=1000, order_by=[("name", "asc")])
 
-# === TARIFFS ===
+    # === TARIFFS ===
 
     async def get_tariffs(self) -> list[TariffResponse]:
         """Get all active tariffs"""
         tariffs = await self._uow.tariff.get_all_active()
         return [TariffResponse.model_validate(t) for t in tariffs]
 
-    async def create_tariff(self, data: TariffCreate, actor_id: uuid.UUID,) -> TariffResponse:
+    async def create_tariff(
+        self,
+        data: TariffCreate,
+        actor_id: uuid.UUID,
+    ) -> TariffResponse:
         """Create new tariff"""
         print(f"****************** data {data}")
         tariff = await self._uow.tariff.create_tariff(
@@ -141,7 +153,7 @@ class AdminBillingService:
             channel_type=data.channel_type,
             period_days=data.period_days,
             price=data.price,
-            is_active=data.is_active
+            is_active=data.is_active,
         )
 
         await self._uow.audit.log(
@@ -155,10 +167,10 @@ class AdminBillingService:
         return TariffResponse.model_validate(tariff)
 
     async def update_tariff(
-            self,
-            tariff_id: uuid.UUID,
-            data: TariffUpdate,
-            actor_id: uuid.UUID,
+        self,
+        tariff_id: uuid.UUID,
+        data: TariffUpdate,
+        actor_id: uuid.UUID,
     ) -> TariffResponse:
         """Update tariff"""
         tariff = await self._uow.tariff.get_by_id(tariff_id)
@@ -179,11 +191,10 @@ class AdminBillingService:
 
         return TariffResponse.model_validate(updated_tariff)
 
-
     async def delete_tariff(
-            self,
-            tariff_id: uuid.UUID,
-            actor_id: uuid.UUID,
+        self,
+        tariff_id: uuid.UUID,
+        actor_id: uuid.UUID,
     ) -> None:
         tariff = await self._uow.tariff.get_by_id(tariff_id)
         if not tariff:

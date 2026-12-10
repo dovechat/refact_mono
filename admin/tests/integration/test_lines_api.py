@@ -1,10 +1,9 @@
 """Integration tests for admin lines API."""
+
 from uuid import uuid4
-import pytest
 
 
 class TestListLinesAPI:
-
     async def test_admin_can_list_lines(self, client, admin_headers):
         response = await client.get("/api/v1/lines", headers=admin_headers)
 
@@ -42,7 +41,6 @@ class TestListLinesAPI:
 
 
 class TestGetLineAPI:
-
     async def test_get_existing_line(self, client, admin_headers, test_line):
         response = await client.get(
             f"/api/v1/lines/{test_line.id}",
@@ -62,7 +60,6 @@ class TestGetLineAPI:
 
 
 class TestSetLineStatusAPI:
-
     async def test_block_active_line(self, client, admin_headers, test_line):
         response = await client.patch(
             f"/api/v1/lines/{test_line.id}/status",
@@ -93,7 +90,6 @@ class TestSetLineStatusAPI:
 
 
 class TestExtendLineAPI:
-
     async def test_extend_active_line(self, client, admin_headers, test_line):
         response = await client.post(
             f"/api/v1/lines/{test_line.id}/extend",
@@ -102,7 +98,9 @@ class TestExtendLineAPI:
         )
 
         assert response.status_code == 200
-        assert "30" in response.json()["message"] or "extended" in response.json()["message"].lower()
+        assert (
+            "30" in response.json()["message"] or "extended" in response.json()["message"].lower()
+        )
 
     async def test_extend_expired_line(self, client, admin_headers, expired_line):
         response = await client.post(

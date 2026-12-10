@@ -1,11 +1,12 @@
 """Billing DAG: daily charge for active channels."""
+
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 
+from airflow import DAG
 from core.database import get_session
 from models.notifications import NotificationSettings  # noqa: F401
 from models.tenants import Tenant  # noqa: F401
@@ -55,9 +56,7 @@ async def _charge_lines(period: datetime) -> None:
 
 
 def charge_lines_task(**context) -> None:
-    execution_date = (
-        context.get("logical_date") or datetime.now(timezone.utc)
-    )
+    execution_date = context.get("logical_date") or datetime.now(timezone.utc)
     asyncio.run(_charge_lines(execution_date))
 
 

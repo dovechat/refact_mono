@@ -30,6 +30,7 @@ AsyncSessionLocal = async_sessionmaker(
 # Base for models
 Base = declarative_base()
 
+
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """Dependency to get DB session for read/write operations."""
     async with AsyncSessionLocal() as session:
@@ -42,7 +43,9 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         finally:
             await session.close()
 
+
 get_session = asynccontextmanager(get_db)
+
 
 async def get_db_read() -> AsyncGenerator[AsyncSession, None]:
     """Dependency to get read-only DB session."""
@@ -56,6 +59,7 @@ async def get_db_read() -> AsyncGenerator[AsyncSession, None]:
         finally:
             await session.close()
 
+
 async def get_db_write() -> AsyncGenerator[AsyncSession, None]:
     """Dependency to get write DB session."""
     async with AsyncSessionLocal() as session:
@@ -67,4 +71,3 @@ async def get_db_write() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
-

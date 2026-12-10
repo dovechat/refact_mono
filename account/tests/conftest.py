@@ -1,22 +1,25 @@
 import asyncio
 import contextlib
+import logging
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from datetime import datetime, timedelta, timezone
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+
 from core.config import settings
-from core.database import engine, get_db
-from core.security import create_access_token
-from models.tenants import Membership, Tenant, TenantPayment, TenantStatus, User
-from models.lines import Line, Instance, InstanceStatus
-from app.schemas.line_schemas import ChannelType
-
-
-import logging
+from core.database import engine
+from models.lines import Instance, InstanceStatus, Line
+from models.tenants import (
+    Membership,
+    ResourcePermission,
+    Tenant,
+    TenantPayment,
+    TenantStatus,
+    User,
+)
 
 log = logging.getLogger("uvicorn.error")
 
@@ -25,10 +28,8 @@ test_engine = create_async_engine(
     poolclass=NullPool,
 )
 
-TestSessionLocal = async_sessionmaker(
-    bind=test_engine,
-    expire_on_commit=False
-)
+TestSessionLocal = async_sessionmaker(bind=test_engine, expire_on_commit=False)
+
 
 @contextlib.asynccontextmanager
 async def get_test_db():
@@ -38,10 +39,12 @@ async def get_test_db():
         finally:
             await session.close()
 
+
 @pytest.fixture
 async def test_db():
     async with get_test_db() as session:
         yield session
+
 
 @pytest.fixture(scope="session", autouse=True)
 async def cleanup_all():
@@ -49,9 +52,11 @@ async def cleanup_all():
     await engine.dispose()
     await test_engine.dispose()
 
+
 @pytest.fixture(scope="session")
 def event_loop_policy():
     return asyncio.get_event_loop_policy()
+
 
 @pytest.fixture(scope="session", autouse=True)
 async def cleanup_engines():
@@ -60,22 +65,20 @@ async def cleanup_engines():
     await engine.dispose()
     await test_engine.dispose()
 
+
 @pytest_asyncio.fixture(scope="function")
 async def client():
-    async with AsyncClient(base_url=f"http://{settings.app_host}:{settings.app_port}", timeout=10.0) as ac:
+    async with AsyncClient(
+        base_url=f"http://{settings.app_host}:{settings.app_port}", timeout=10.0
+    ) as ac:
         yield ac
-
 
 
 @pytest.fixture
 async def test_user():
     # Use the isolated test DB manager with NullPool
     async with get_test_db() as session:
-        user = User(
-            email="test@example.com",
-            password_hash="fake_hash_for_test",
-            status="active"
-        )
+        user = User(email="test@example.com", password_hash="fake_hash_for_test", status="active")
 
         session.add(user)
         await session.commit()
@@ -94,20 +97,14 @@ async def test_user():
 async def test_tenant(test_user):
     async with get_test_db() as session:
         tenant = Tenant(
-            name="Test Company",
-            payment=TenantPayment.acquiring,
-            status=TenantStatus.active
+            name="Test Company", payment=TenantPayment.acquiring, status=TenantStatus.active
         )
         session.add(tenant)
         await session.commit()
         await session.refresh(tenant)
 
         # Create membership to avoid 403 Forbidden on switch
-        membership = Membership(
-            user_id=test_user.id,
-            tenant_id=tenant.id,
-            role="owner"
-        )
+        membership = Membership(user_id=test_user.id, tenant_id=tenant.id, role="owner")
         session.add(membership)
         await session.commit()
 
@@ -119,6 +116,7 @@ async def test_tenant(test_user):
                 await session.delete(obj)
                 await session.commit()
 
+
 @pytest.fixture
 async def token_headers(test_user):
     """Generate headers with a valid token for the test user."""
@@ -126,8 +124,8 @@ async def token_headers(test_user):
     from core.security import create_access_token
 
     access_token = create_access_token(
-        subject=str(test_user.id), # Convert UUID to string for JWT payload
-        role="admin"
+        subject=str(test_user.id),  # Convert UUID to string for JWT payload
+        role="admin",
     )
     return {"Authorization": f"Bearer {access_token}"}
 
@@ -136,18 +134,14 @@ async def token_headers(test_user):
 async def token_with_tenant(client, test_user, test_tenant, token_headers):
     """Token with tenant_id after switching tenant"""
     response = await client.post(
-        f"/api/v1/auth/switch-tenant",
+        "/api/v1/auth/switch-tenant",
         json={"tenant_id": str(test_tenant.id)},
-        headers=token_headers
+        headers=token_headers,
     )
-
-
 
     print(f"test_user {test_user.id}")
     print(f"test_tenant {test_tenant.id}")
     print(f"token_headers {token_headers}")
-
-
 
     assert response.status_code == 200
     new_token = response.json()["access_token"]
@@ -156,6 +150,7 @@ async def token_with_tenant(client, test_user, test_tenant, token_headers):
 
 
 # ------ lines
+
 
 @pytest.fixture
 async def test_line(test_tenant):
@@ -166,7 +161,7 @@ async def test_line(test_tenant):
             name="Test WhatsApp Line",
             status="active",
             is_demo=False,
-            connection_state={"status": "not_connected"}
+            connection_state={"status": "not_connected"},
         )
         session.add(line)
         await session.commit()
@@ -185,9 +180,7 @@ async def test_instance():
     """Create test WhatsApp instance in pool"""
     async with get_test_db() as session:
         instance = Instance(
-            provider="green_api",
-            external_id="test_instance_12345",
-            status=InstanceStatus.idle
+            provider="green_api", external_id="test_instance_12345", status=InstanceStatus.idle
         )
         session.add(instance)
         await session.commit()
@@ -206,14 +199,16 @@ async def test_instance():
 async def test_allocated_instance(test_tenant):
     """Create line + whatsapp account + allocated instance"""
     import uuid as _uuid
+
     from models.lines import ChannelAccount
+
     async with get_test_db() as session:
         line = Line(
             tenant_id=test_tenant.id,
             name="Test WhatsApp Line",
             status="active",
             is_demo=False,
-            connection_state={"status": "not_connected"}
+            connection_state={"status": "not_connected"},
         )
         session.add(line)
         await session.flush()
@@ -228,7 +223,7 @@ async def test_allocated_instance(test_tenant):
             provider="green",
             external_id=str(_uuid.uuid4().int)[:10],
             status=InstanceStatus.busy,
-            allocated_to_line_id=line.id
+            allocated_to_line_id=line.id,
         )
         session.add(instance)
         await session.commit()
@@ -247,18 +242,13 @@ async def temp_user():
     """Create a temporary user and delete after test"""
     email = f"test-{uuid4()}@example.com"
     async with get_test_db() as db:
-        user = User(
-            email=email,
-            password_hash="fake_hash_for_test",
-            status="active"
-        )
+        user = User(email=email, password_hash="fake_hash_for_test", status="active")
         db.add(user)
         await db.commit()
         await db.refresh(user)
         yield user
         await db.delete(user)
         await db.commit()
-
 
 
 @pytest.fixture
@@ -270,7 +260,7 @@ async def test_line_permission(test_user, test_line, test_tenant):
             tenant_id=test_tenant.id,
             resource_type="line",
             resource_id=test_line.id,
-            action="member"
+            action="member",
         )
         db.add(perm)
         await db.commit()

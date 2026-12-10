@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from  app.schemas.chat_schemas import MessageCreate
+
+from app.schemas.chat_schemas import MessageCreate
 
 
 class BaseSender(ABC):

@@ -1,37 +1,62 @@
 """Main FastAPI application for Chat service."""
+
 import asyncio
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from api.lines import line_router
+from api.tenant import tenant_router
 from app.consumers.green_whatsapp import GreenWhatsAppListener
-from app.consumers.waba import WabaListener
 from app.consumers.vk import VkListener
+from app.consumers.waba import WabaListener
 from app.core.kafka_producer import kafka_producer
-from core.config import settings
 from app.core.redis_subscriber import redis_subscriber
+from core.config import settings
 
 from .v1.chat import router as chat_router
-from .v1.websocket import router as websocket_router
-from api.auth import public_router, private_router
-from api.tenant import tenant_router
-from api.lines import line_router
 from .v1.webhooks import router as webhooks_router
+from .v1.websocket import router as websocket_router
 
-import logging
 log = logging.getLogger(__name__)
 log.setLevel(logging.DEBUG)
 from app.core.log_filter import install_log_masking
+
 install_log_masking()
 
 from api.app_start import start
 
+@asynccontextmanager
+async def lifespan(app):
+    app.state.green_listener = GreenWhatsAppListener()
+    app.state.waba_listener = WabaListener()
+    app.state.vk_listener = VkListener()
+    app.state.redis_subscriber_task = asyncio.create_task(redis_subscriber_worker())
+    yield
+    task = app.state.redis_subscriber_task
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    except Exception as e:
+        log.error(
+            "\n\n !!! --- ERROR --- !!! chat/app/api/main.py "
+            f"lifespan redis subscriber stop failed e={e}\n\n"
+        )
+    await kafka_producer.close()
+
+
 app = start(
     title="DoveChat Chat Service",
     description="Chat WebSocket and REST API for real-time messaging",
-    server_prefix="/api"
+    server_prefix="/api",
+    lifespan=lifespan,
 )
 
 # CORS-origins задаются ТОЛЬКО через окружение (BACKEND_CORS_ORIGINS, через запятую).
@@ -74,30 +99,7 @@ async def redis_subscriber_worker():
             await asyncio.sleep(5)
 
 
-@app.on_event("startup")
-async def startup():
-    app.state.green_listener = GreenWhatsAppListener()
-    app.state.waba_listener = WabaListener()
-    app.state.vk_listener = VkListener()
-    app.state.redis_subscriber_task = asyncio.create_task(redis_subscriber_worker())
-
-
-@app.on_event("shutdown")
-async def shutdown():
-    task = getattr(app.state, "redis_subscriber_task", None)
-    if task:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-        except Exception as e:
-            log.error(f"Error stopping redis subscriber task: {e}")
-    await kafka_producer.close()
-
 prefix = "/v1"
-app.include_router(public_router, prefix=prefix)
-app.include_router(private_router, prefix=prefix)
 app.include_router(chat_router, prefix=prefix)
 app.include_router(tenant_router, prefix=prefix)
 app.include_router(websocket_router, prefix="/ws")

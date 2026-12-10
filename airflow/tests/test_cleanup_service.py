@@ -1,8 +1,10 @@
 # mono/airflow/tests/test_cleanup_service.py
-import uuid
 import json
-import pytest
+import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
 from services.cleanup_service import CleanupService
 
 
@@ -56,6 +58,7 @@ DECRYPTED_GREEN_CREDS = json.dumps({"id_instance": "1101234567", "api_token": "t
 
 # --- whatsapp_green: успешный logout и clearMessagesQueue ---
 
+
 @pytest.mark.asyncio
 async def test_green_cleanup_calls_api(line_id, make_service, green_instance, channel_account):
     service, _, _, channel_account_repo, instance_repo = make_service(
@@ -63,8 +66,10 @@ async def test_green_cleanup_calls_api(line_id, make_service, green_instance, ch
         channel_account=channel_account,
     )
 
-    with patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS), \
-         patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls:
+    with (
+        patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS),
+        patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls,
+    ):
         mock_client = AsyncMock()
         mock_client_cls.return_value.__aenter__.return_value = mock_client
         mock_response = MagicMock()
@@ -81,6 +86,7 @@ async def test_green_cleanup_calls_api(line_id, make_service, green_instance, ch
 
 # --- whatsapp_green: инстанс освобождается в БД ---
 
+
 @pytest.mark.asyncio
 async def test_green_instance_freed(line_id, make_service, green_instance, channel_account):
     service, _, _, _, instance_repo = make_service(
@@ -88,8 +94,10 @@ async def test_green_instance_freed(line_id, make_service, green_instance, chann
         channel_account=channel_account,
     )
 
-    with patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS), \
-         patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls:
+    with (
+        patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS),
+        patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls,
+    ):
         mock_client = AsyncMock()
         mock_client_cls.return_value.__aenter__.return_value = mock_client
         mock_client.post.return_value = MagicMock(status_code=200)
@@ -106,15 +114,20 @@ async def test_green_instance_freed(line_id, make_service, green_instance, chann
 
 # --- whatsapp_green: channel_account очищается, не удаляется ---
 
+
 @pytest.mark.asyncio
-async def test_green_channel_account_cleared(line_id, make_service, green_instance, channel_account):
+async def test_green_channel_account_cleared(
+    line_id, make_service, green_instance, channel_account
+):
     service, _, _, channel_account_repo, _ = make_service(
         instance=green_instance,
         channel_account=channel_account,
     )
 
-    with patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS), \
-         patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls:
+    with (
+        patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS),
+        patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls,
+    ):
         mock_client = AsyncMock()
         mock_client_cls.return_value.__aenter__.return_value = mock_client
         mock_client.post.return_value = MagicMock(status_code=200)
@@ -133,6 +146,7 @@ async def test_green_channel_account_cleared(line_id, make_service, green_instan
 
 # --- whatsapp_green: нет инстанса — API не вызывается ---
 
+
 @pytest.mark.asyncio
 async def test_green_no_instance_skips_api(line_id, make_service, channel_account):
     service, _, _, _, _ = make_service(
@@ -140,8 +154,10 @@ async def test_green_no_instance_skips_api(line_id, make_service, channel_accoun
         channel_account=channel_account,
     )
 
-    with patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS), \
-         patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls:
+    with (
+        patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS),
+        patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls,
+    ):
         mock_client = AsyncMock()
         mock_client_cls.return_value.__aenter__.return_value = mock_client
 
@@ -151,6 +167,7 @@ async def test_green_no_instance_skips_api(line_id, make_service, channel_accoun
 
 
 # --- whatsapp_green: нет токена — API не вызывается, инстанс всё равно освобождается ---
+
 
 @pytest.mark.asyncio
 async def test_green_no_token_skips_api_but_frees_instance(line_id, make_service, green_instance):
@@ -173,6 +190,7 @@ async def test_green_no_token_skips_api_but_frees_instance(line_id, make_service
 
 # --- whatsapp_green: HTTP ошибка не роняет cleanup ---
 
+
 @pytest.mark.asyncio
 async def test_green_api_error_doesnt_raise(line_id, make_service, green_instance, channel_account):
     service, _, _, _, instance_repo = make_service(
@@ -180,8 +198,10 @@ async def test_green_api_error_doesnt_raise(line_id, make_service, green_instanc
         channel_account=channel_account,
     )
 
-    with patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS), \
-         patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls:
+    with (
+        patch("services.cleanup_service.decrypt", return_value=DECRYPTED_GREEN_CREDS),
+        patch("services.cleanup_service.httpx.AsyncClient") as mock_client_cls,
+    ):
         mock_client = AsyncMock()
         mock_client_cls.return_value.__aenter__.return_value = mock_client
         mock_client.post.side_effect = Exception("connection timeout")
@@ -192,6 +212,7 @@ async def test_green_api_error_doesnt_raise(line_id, make_service, green_instanc
 
 
 # --- не green: channel_account обновляется, не удаляется ---
+
 
 @pytest.mark.asyncio
 async def test_non_green_channel_account_updated(line_id, make_service, channel_account):
@@ -212,6 +233,7 @@ async def test_non_green_channel_account_updated(line_id, make_service, channel_
 
 
 # --- медиа удаляются из S3 ---
+
 
 @pytest.mark.asyncio
 async def test_media_deleted_from_s3(line_id, make_service):

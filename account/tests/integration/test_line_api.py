@@ -1,5 +1,4 @@
 import pytest
-from datetime import datetime, timedelta, timezone
 
 
 @pytest.mark.asyncio
@@ -15,7 +14,7 @@ async def test_create_line_whatsapp(client, test_tenant, token_with_tenant):
             # "subscription_period": "month",
             # "is_demo": False
         },
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
 
     assert response.status_code == 201
@@ -58,12 +57,12 @@ async def test_create_demo_line(client, test_tenant, token_with_tenant):
    #  assert abs((expires_at - expected_expiry).total_seconds()) < 60
 '''
 
+
 @pytest.mark.asyncio
 async def test_list_lines(client, test_tenant, test_line, token_with_tenant):
     """Test listing all lines for tenant"""
     response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/lines/",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/", headers=token_with_tenant
     )
 
     assert response.status_code == 200
@@ -84,8 +83,7 @@ async def test_list_lines(client, test_tenant, test_line, token_with_tenant):
 async def test_get_line_by_id(client, test_tenant, test_line, token_with_tenant):
     """Test getting single line by ID"""
     response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}", headers=token_with_tenant
     )
 
     assert response.status_code == 200
@@ -100,11 +98,11 @@ async def test_get_line_by_id(client, test_tenant, test_line, token_with_tenant)
 async def test_get_line_not_found(client, test_tenant, token_with_tenant):
     """Test 404 when line doesn't exist"""
     import uuid
+
     fake_id = uuid.uuid4()
 
     response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/lines/{fake_id}",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/{fake_id}", headers=token_with_tenant
     )
 
     assert response.status_code == 404
@@ -116,7 +114,7 @@ async def test_update_line_name(client, test_tenant, test_line, token_with_tenan
     response = await client.patch(
         f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}",
         json={"name": "Updated Line Name"},
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
 
     assert response.status_code == 200
@@ -132,7 +130,7 @@ async def test_update_line_status(client, test_tenant, test_line, token_with_ten
     response = await client.patch(
         f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}",
         json={"status": "disabled"},
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
 
     assert response.status_code == 200
@@ -145,23 +143,24 @@ async def test_update_line_status(client, test_tenant, test_line, token_with_ten
 async def test_delete_line(client, test_tenant, test_line, token_with_tenant):
     """Test deleting line"""
     response = await client.delete(
-        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}", headers=token_with_tenant
     )
 
     assert response.status_code == 204
 
     get_response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}", headers=token_with_tenant
     )
     assert get_response.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_delete_line_releases_instance(client, test_tenant, test_allocated_instance, token_with_tenant):
+async def test_delete_line_releases_instance(
+    client, test_tenant, test_allocated_instance, token_with_tenant
+):
     """Test that deleting WhatsApp line releases instance back to pool"""
     from tests.conftest import get_test_db
+
     from models.lines import Instance, Line
 
     async with get_test_db() as session:
@@ -171,8 +170,7 @@ async def test_delete_line_releases_instance(client, test_tenant, test_allocated
     print("line", line)
 
     response = await client.delete(
-        f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}",
-        headers=token_with_tenant
+        f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}", headers=token_with_tenant
     )
 
     print("response", response)
@@ -188,11 +186,10 @@ async def test_delete_line_releases_instance(client, test_tenant, test_allocated
 @pytest.mark.asyncio
 async def test_unauthorized_access(client, test_tenant, test_line):
     """Test that endpoints require authentication"""
-    response = await client.get(
-        f"/api/v1/tenants/{test_tenant.id}/lines/"
-    )
+    response = await client.get(f"/api/v1/tenants/{test_tenant.id}/lines/")
 
     assert response.status_code == 403
+
 
 '''
 @pytest.mark.parametrize("channel_type", [

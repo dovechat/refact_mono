@@ -1,0 +1,20 @@
+services:
+  auth:
+    build:
+      context: ..
+      dockerfile: auth/Dockerfile
+    image: auth:1
+    volumes:
+      - ..:/mono
+    env_file:
+      - ../.env
+    ports:
+      - "127.0.0.1:8073:8073"
+    working_dir: /mono/auth
+    command: python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8073
+    networks:
+      - account_dchat_net
+
+networks:
+  account_dchat_net:
+    external: true

@@ -1,25 +1,31 @@
 """VK deleted-message sync DAG — polls messages.getHistory per active VK conversation,
 diffs against our stored inbound messages, and mirrors deletions to CRM."""
+
 import asyncio
-import os
-import time
-import httpx
-import redis
-from datetime import datetime, timedelta
-from airflow import DAG
-from airflow.providers.standard.operators.python import PythonOperator
-from core.database import get_session
-from infra.crypto import decrypt
-from repo.line_repo import ChannelAccountRepository, LineRepository
-from repo.conversation_repo import ConversationRepository
-from repo.message_repo import MessageRepository
 import json
 import logging
+import os
+import time
+from datetime import datetime, timedelta
+
+import httpx
+import redis
+from airflow.providers.standard.operators.python import PythonOperator
+
+from airflow import DAG
+from core.database import get_session
+from infra.crypto import decrypt
+from repo.conversation_repo import ConversationRepository
+from repo.line_repo import ChannelAccountRepository, LineRepository
+from repo.message_repo import MessageRepository
 
 log = logging.getLogger("airflow.task")
 
 CRM_ENABLED = os.getenv("CRM_ENABLED", "false").strip().lower() in (
-    "1", "true", "yes", "on",
+    "1",
+    "true",
+    "yes",
+    "on",
 )
 
 DEFAULT_ARGS = {
@@ -48,14 +54,10 @@ async def _get_recent_conversation_message_ids(access_token: str, peer_id: str) 
         data = response.json()
         if "error" in data:
             log.error(
-                f"vk_delete_sync: messages.getHistory error "
-                f"peer_id={peer_id}: {data['error']}"
+                f"vk_delete_sync: messages.getHistory error peer_id={peer_id}: {data['error']}"
             )
             return set()
-        return {
-            str(message["conversation_message_id"])
-            for message in data["response"]["items"]
-        }
+        return {str(message["conversation_message_id"]) for message in data["response"]["items"]}
 
 
 async def _sync_vk_deletes_once() -> None:
@@ -73,7 +75,7 @@ async def _sync_vk_deletes_once() -> None:
         vk_accounts = await channel_repo.get_multi(filters={"channel_type": "vk"})
 
         for account in vk_accounts:
-            if not account.credentials_encrypted: 
+            if not account.credentials_encrypted:
                 continue
             creds = json.loads(decrypt(account.credentials_encrypted["encrypted_data"]))
             access_token = creds.get("access_token")
@@ -128,7 +130,7 @@ async def _sync_vk_deletes_once() -> None:
 
                     r.publish(
                         f"ws:message_update:{conv.id}",
-                        json.dumps({"type": "delete", "message_id": str(message.id)})
+                        json.dumps({"type": "delete", "message_id": str(message.id)}),
                     )
 
 

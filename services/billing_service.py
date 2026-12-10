@@ -1,23 +1,22 @@
 """BillingService — daily charge for active lines."""
-import uuid
+
+import logging
 from datetime import date
 from decimal import Decimal
 
 from models.billing import LedgerOperationType
 from models.lines import LineStatus
 from repo.billing_repo import (
-    BalanceRepository,
     BalanceLedgerRepository,
+    BalanceRepository,
     TariffRepository,
 )
 from repo.line_repo import ChannelAccountRepository, LineRepository
 
-import logging
 log = logging.getLogger("uvicorn.error")
 
 
 class BillingService:
-
     def __init__(
         self,
         line_repo: LineRepository,
@@ -38,7 +37,14 @@ class BillingService:
         Idempotent: skips lines already charged for this date.
         """
         active_lines = await self.line_repo.get_active_lines()
-        results = {"charged": 0, "skipped": 0, "blocked": 0, "blocked_lines": [], "no_tariff": 0, "errors": 0}
+        results = {
+            "charged": 0,
+            "skipped": 0,
+            "blocked": 0,
+            "blocked_lines": [],
+            "no_tariff": 0,
+            "errors": 0,
+        }
 
         for line in active_lines:
             try:
@@ -63,12 +69,16 @@ class BillingService:
             results["no_tariff"] += 1
             return
 
-        daily_amount = (Decimal(str(tariff.price)) / Decimal(str(tariff.period_days))).quantize(Decimal("0.01"))
+        daily_amount = (Decimal(str(tariff.price)) / Decimal(str(tariff.period_days))).quantize(
+            Decimal("0.01")
+        )
 
         balance = await self.balance_repo.get_or_create(line.tenant_id)
         if balance.main_balance < daily_amount:
             await self.line_repo.update(line, status=LineStatus.disabled)
-            log.warning(f"Line {line.id} blocked: required {daily_amount}, available {balance.main_balance}")
+            log.warning(
+                f"Line {line.id} blocked: required {daily_amount}, available {balance.main_balance}"
+            )
             results["blocked"] += 1
             results["blocked_lines"].append(line)
             return
@@ -79,7 +89,10 @@ class BillingService:
             amount=-daily_amount,
             operation_type=LedgerOperationType.charge,
             reference_id=line.id,
-            description=f"Daily charge for line '{line.name}' ({line.channel_type}), period {period}",
+            description=(
+                f"Daily charge for line '{line.name}' ({line.channel_type}), "
+                f"period {period}"
+            ),
         )
         log.info(f"Charged {daily_amount} for line {line.id} (tenant {line.tenant_id})")
         results["charged"] += 1
@@ -87,28 +100,40 @@ class BillingService:
     async def get_low_balance_tenants(self, warn_days: list[int]) -> list[dict]:
         targets = []
         balances = await self.balance_repo.get_multi(limit=10000)
-    
+
         for balance in balances:
             log.info("\n\n !!!  for balance in balances  \n\n")
             try:
                 daily_cost = await self.tariff_repo.get_daily_cost_by_tenant(balance.tenant_id)
                 if daily_cost <= Decimal("0"):
                     continue
-    
+
                 total = balance.main_balance + balance.bonus_balance
                 days_left = int(total / daily_cost)
 
-                log.info("\n\n  DEBUG tenant=%s total=%s daily_cost=%s days_left=%s  \n\n", balance.tenant_id, total, daily_cost, days_left)
+                log.info(
+                    "\n\n  DEBUG tenant=%s total=%s daily_cost=%s days_left=%s  \n\n",
+                    balance.tenant_id,
+                    total,
+                    daily_cost,
+                    days_left,
+                )
 
                 if days_left in warn_days or days_left < min(warn_days):
-                    targets.append({
-                        "tenant_id": balance.tenant_id,
-                        "balance": total,
-                        "days_left": days_left,
-                    })
+                    targets.append(
+                        {
+                            "tenant_id": balance.tenant_id,
+                            "balance": total,
+                            "days_left": days_left,
+                        }
+                    )
             except Exception as e:
-                log.error("\n\n !!! ERROR --- low_balance check failed for tenant %s: %s", balance.tenant_id, e)
-    
+                log.error(
+                    "\n\n !!! ERROR --- low_balance check failed for tenant %s: %s",
+                    balance.tenant_id,
+                    e,
+                )
+
         return targets
 
     async def charge_channels(self, period: date) -> dict:
@@ -116,9 +141,15 @@ class BillingService:
         Charge all active channel_accounts for the given period date.
         Idempotent: skips channels already charged for this date (via ledger reference_id=line_id).
         """
-        from models.lines import LineStatus
         active_lines = await self.line_repo.get_active_lines()
-        results = {"charged": 0, "skipped": 0, "blocked": 0, "blocked_lines": [], "no_tariff": 0, "errors": 0}
+        results = {
+            "charged": 0,
+            "skipped": 0,
+            "blocked": 0,
+            "blocked_lines": [],
+            "no_tariff": 0,
+            "errors": 0,
+        }
 
         for line in active_lines:
             channels = await self.channel_account_repo.get_by_line(line.id)
@@ -143,17 +174,23 @@ class BillingService:
 
         tariff = await self.tariff_repo.get_active_by_channel_type(channel.channel_type.value)
         if not tariff:
-            log.warning(f"No active tariff for channel_type={channel.channel_type}, channel {channel.id}")
+            log.warning(
+                f"No active tariff for channel_type={channel.channel_type}, channel {channel.id}"
+            )
             results["no_tariff"] += 1
             return
 
-        daily_amount = (Decimal(str(tariff.price)) / Decimal(str(tariff.period_days))).quantize(Decimal("0.01"))
+        daily_amount = (Decimal(str(tariff.price)) / Decimal(str(tariff.period_days))).quantize(
+            Decimal("0.01")
+        )
 
         balance = await self.balance_repo.get_or_create(line.tenant_id)
         if balance.main_balance < daily_amount:
             await self.line_repo.update(line, status=LineStatus.disabled)
             log.warning(
-                f"Channel {channel.id} line {line.id} blocked: required {daily_amount}, available {balance.main_balance}")
+                f"Channel {channel.id} line {line.id} blocked: "
+                f"required {daily_amount}, available {balance.main_balance}"
+            )
             results["blocked"] += 1
             results["blocked_lines"].append({"tenant_id": line.tenant_id, "line_name": line.name})
             return
@@ -164,7 +201,13 @@ class BillingService:
             amount=-daily_amount,
             operation_type=LedgerOperationType.charge,
             reference_id=channel.id,
-            description=f"Daily charge for channel {channel.channel_type} line '{line.name}', period {period}",
+            description=(
+                f"Daily charge for channel {channel.channel_type} "
+                f"line '{line.name}', period {period}"
+            ),
         )
-        log.info(f"Charged {daily_amount} for channel {channel.id} line {line.id} (tenant {line.tenant_id})")
+        log.info(
+            f"Charged {daily_amount} for channel {channel.id} "
+            f"line {line.id} (tenant {line.tenant_id})"
+        )
         results["charged"] += 1

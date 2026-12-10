@@ -1,14 +1,16 @@
-import httpx
 import logging
 import random
-from sqlalchemy.ext.asyncio import AsyncSession
-from services.storage_service import StorageService
-from app.senders.base import BaseSender
-from app.schemas.chat_schemas import MessageCreate
-from app.consumers.vk import VkConnection
 
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.consumers.vk import VkConnection
+from app.schemas.chat_schemas import MessageCreate
+from app.senders.base import BaseSender
+from services.storage_service import StorageService
 
 log = logging.getLogger(__name__)
+
 
 class VKSender(BaseSender):
     def __init__(self):
@@ -38,14 +40,14 @@ class VKSender(BaseSender):
         # random_id должен быть int; если message_id нет — генерируем
         random_id = data.message_id if data.message_id is not None else random.randint(1, 2**31)
 
-        clean_phone = data.phone.lstrip('+')
+        clean_phone = data.phone.lstrip("+")
 
         log.info(f"peer_id={int(clean_phone)}")
 
         if data.media:
             attachments = []
             for m in data.media:
-                file_url = StorageService().presigned_url(m['id'])
+                file_url = StorageService().presigned_url(m["id"])
                 async with httpx.AsyncClient() as client:
                     resp = await client.get(file_url)
                     resp.raise_for_status()
@@ -53,31 +55,32 @@ class VKSender(BaseSender):
                 mime_type = m.get("mime_type", "")
                 if mime_type.startswith("image/"):
                     attachment = await conn.upload_and_send_photo(
-                        int(clean_phone), file_bytes,
-                        m.get("file_name", "photo.jpg")
+                        int(clean_phone), file_bytes, m.get("file_name", "photo.jpg")
                     )
                 else:
                     attachment = await conn.upload_and_send_doc(
-                        int(clean_phone), file_bytes,
-                        m.get("file_name", "file")
+                        int(clean_phone), file_bytes, m.get("file_name", "file")
                     )
                 attachments.append(attachment)
 
-            return await conn.call("messages.send", {
-                "peer_id": int(clean_phone),
-                "message": data.text or "",
-                "attachment": ",".join(attachments),
-                "random_id": random_id
-            })
+            return await conn.call(
+                "messages.send",
+                {
+                    "peer_id": int(clean_phone),
+                    "message": data.text or "",
+                    "attachment": ",".join(attachments),
+                    "random_id": random_id,
+                },
+            )
         else:
             return await conn.send_message(int(clean_phone), data.text, random_id=random_id)
 
     async def edit(self, channel_msg_id: str, phone: str, text: str) -> dict:
         conn = VkConnection(access_token=self.creds["access_token"], line_id=self.line_id)
-        clean_phone = phone.lstrip('+')
+        clean_phone = phone.lstrip("+")
         return await conn.edit_message(int(clean_phone), int(channel_msg_id), text)
 
     async def delete(self, channel_msg_id: str, phone: str) -> dict:
         conn = VkConnection(access_token=self.creds["access_token"], line_id=self.line_id)
-        clean_phone = phone.lstrip('+')
+        clean_phone = phone.lstrip("+")
         return await conn.delete_message(int(clean_phone), int(channel_msg_id))

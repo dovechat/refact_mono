@@ -1,10 +1,10 @@
-from repo.line_repo import ChannelAccountRepository
+import logging
+
+from app.services.bot_service import BotService
 from core.config import settings
 from core.metrics import provider_status
-from app.services.bot_service import BotService
+from repo.line_repo import ChannelAccountRepository
 
-
-import logging
 log = logging.getLogger("uvicorn.error")
 
 
@@ -29,11 +29,14 @@ class StatusService:
                 is_up = await self._check_url("https://waba-v2.360dialog.io/")
                 provider_status.labels(channel_type="waba").set(1 if is_up else 0)
             elif acc.channel_type.value == "vk":
-                is_up = await self._check_url("https://api.vk.com/method/utils.getServerTime?v=5.199")
+                is_up = await self._check_url(
+                    "https://api.vk.com/method/utils.getServerTime?v=5.199"
+                )
                 provider_status.labels(channel_type="vk").set(1 if is_up else 0)
 
     async def _check_url(self, url: str) -> bool:
         import httpx
+
         log.info(f"connection {url} start")
         try:
             async with httpx.AsyncClient(timeout=5) as client:
@@ -45,8 +48,6 @@ class StatusService:
         except Exception:
             log.exception(f"provider check failed url={url}")
             return False
-
-
 
     async def check_platform_alive(self) -> bool:
         import asyncio
@@ -77,23 +78,3 @@ class StatusService:
         except Exception:
             log.exception("Telegram MTProxy healthcheck failed")
             return False
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

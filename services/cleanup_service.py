@@ -1,13 +1,16 @@
-import uuid
 import json
 import logging
+import uuid
+
 import httpx
 from minio import Minio
-from repo.conversation_repo import ConversationRepository
-from repo.message_repo import MessageRepository
-from repo.line_repo import ChannelAccountRepository, InstanceRepository
+
 from core.config import settings
 from infra.crypto import decrypt
+from repo.conversation_repo import ConversationRepository
+from repo.instance_repo import InstanceRepository
+from repo.line_repo import ChannelAccountRepository
+from repo.message_repo import MessageRepository
 
 log = logging.getLogger("uvicorn.error")
 
@@ -34,9 +37,7 @@ class CleanupService:
             secure=settings.s3_secure,
         )
 
-    async def _cleanup_green_instance(
-        self, line_id: uuid.UUID, channel_account
-    ) -> None:
+    async def _cleanup_green_instance(self, line_id: uuid.UUID, channel_account) -> None:
         instance = await self.instance_repo.get_instance_by_line(line_id)
         if not instance or not instance.external_id:
             log.info(f"cleanup green: no instance for line {line_id}")
@@ -100,9 +101,7 @@ class CleanupService:
         )
         log.info(f"cleanup green: instance freed {instance.id}")
 
-    async def cleanup_line(
-        self, line_id: uuid.UUID, channel_type: str | None = None
-    ) -> dict:
+    async def cleanup_line(self, line_id: uuid.UUID, channel_type: str | None = None) -> dict:
         log.info(f"cleanup_line start line_id={line_id} type={channel_type}")
         result = {
             "conversations": 0,
@@ -113,17 +112,11 @@ class CleanupService:
         channel_account = await self.channel_account_repo.get_by_line_and_type(
             line_id, channel_type
         )
-        conversations = await self.conversation_repo.get_by_line(
-            line_id, channel_type=channel_type
-        )
+        conversations = await self.conversation_repo.get_by_line(line_id, channel_type=channel_type)
 
         for conversation in conversations:
             try:
-                media_ids = (
-                    await self.message_repo.get_media_ids_by_conversation(
-                        conversation.id
-                    )
-                )
+                media_ids = await self.message_repo.get_media_ids_by_conversation(conversation.id)
                 for media_id in media_ids:
                     try:
                         self.s3.remove_object(settings.s3_bucket, media_id)

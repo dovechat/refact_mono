@@ -1,26 +1,19 @@
-import pytest
 import uuid
+
+import pytest
 from httpx import AsyncClient
 
 from repo.line_repo import ChannelAccountRepository
-from models.lines import Line
 
 
 @pytest.mark.asyncio
 async def test_configure_whatsapp_green_success(
-        client: AsyncClient,
-        test_line,
-        test_tenant,
-        token_with_tenant,
-        test_db
+    client: AsyncClient, test_line, test_tenant, token_with_tenant, test_db
 ):
     """Test successful WhatsApp Green configuration"""
     print("test_line_id", test_line.id)
     line_id = test_line.id
-    payload = {
-        "id_instance": "test_instance_123",
-        "api_token": "secret_token_456"
-    }
+    payload = {"id_instance": "test_instance_123", "api_token": "secret_token_456"}
 
     print(f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green")
     print(payload)
@@ -29,13 +22,12 @@ async def test_configure_whatsapp_green_success(
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green",
         json=payload,
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
 
     # assert response.status_code == 200
     data = response.json()
     print("data", data)
-
 
     if "line_id" in data:
         assert data["line_id"] == str(line_id)
@@ -50,41 +42,31 @@ async def test_configure_whatsapp_green_success(
             print("account", account)
             assert "encrypted_data" in account.credentials_encrypted
     elif "detail" in data:
-        assert "Send green set_webhook failed" in  data.get("detail")
+        assert "Send green set_webhook failed" in data.get("detail")
 
 
 @pytest.mark.asyncio
 async def test_configure_whatsapp_green_updates_existing(
-        client: AsyncClient,
-        test_line,
-        test_tenant,
-        token_with_tenant,
-        test_db
+    client: AsyncClient, test_line, test_tenant, token_with_tenant, test_db
 ):
     """Test updating existing WhatsApp Green configuration"""
     line_id = test_line.id
 
     # First config
-    payload1 = {
-        "id_instance": "inst_1",
-        "api_token": "token_1"
-    }
+    payload1 = {"id_instance": "inst_1", "api_token": "token_1"}
     response1 = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green",
         json=payload1,
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
     assert response1.status_code == 200
 
     # Second config (update)
-    payload2 = {
-        "id_instance": "inst_2",
-        "api_token": "token_2"
-    }
+    payload2 = {"id_instance": "inst_2", "api_token": "token_2"}
     response2 = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green",
         json=payload2,
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
 
     assert response2.status_code == 200
@@ -97,20 +79,15 @@ async def test_configure_whatsapp_green_updates_existing(
 
 @pytest.mark.asyncio
 async def test_configure_whatsapp_green_line_not_found(
-        client: AsyncClient,
-        test_tenant,
-        token_with_tenant
+    client: AsyncClient, test_tenant, token_with_tenant
 ):
     """Test with non-existent line"""
     line_id = uuid.uuid4()
-    payload = {
-        "id_instance": "test",
-        "api_token": "test"
-    }
+    payload = {"id_instance": "test", "api_token": "test"}
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green",
         json=payload,
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
 
     assert response.status_code == 404
@@ -118,18 +95,15 @@ async def test_configure_whatsapp_green_line_not_found(
 
 @pytest.mark.asyncio
 async def test_configure_whatsapp_green_unauthorized(
-        client: AsyncClient,
-        test_line,
-        test_tenant,
+    client: AsyncClient,
+    test_line,
+    test_tenant,
 ):
     """Test without auth token"""
-    payload = {
-        "id_instance": "test",
-        "api_token": "test"
-    }
+    payload = {"id_instance": "test", "api_token": "test"}
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}/account/whatsapp-green",
-        json=payload
+        json=payload,
     )
 
     assert response.status_code == 401 or response.status_code == 403
@@ -137,34 +111,21 @@ async def test_configure_whatsapp_green_unauthorized(
 
 @pytest.mark.asyncio
 async def test_whatsapp_green_webhook_qr_scanned(
-        client,
-        test_line,
-        test_tenant,
-        test_db,
-        token_with_tenant
+    client, test_line, test_tenant, test_db, token_with_tenant
 ):
     line_id = test_line.id
 
     # 1. Сначала настраиваем линию (создаём channel_account)
-    config_payload = {
-        "id_instance": "test_instance",
-        "api_token": "test_token"
-    }
+    config_payload = {"id_instance": "test_instance", "api_token": "test_token"}
     await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green",
         json=config_payload,
-        headers=token_with_tenant
+        headers=token_with_tenant,
     )
 
     # 2. Отправляем вебхук о сканировании QR
-    webhook_payload = {
-        "typeWebhook": "qrScanned",
-        "instanceData": {}
-    }
-    response = await client.post(
-        f"/api/v1/webhooks/whatsapp/green/{line_id}",
-        json=webhook_payload
-    )
+    webhook_payload = {"typeWebhook": "qrScanned", "instanceData": {}}
+    response = await client.post(f"/api/v1/webhooks/whatsapp/green/{line_id}", json=webhook_payload)
 
     assert response.status_code == 200
 
@@ -174,4 +135,4 @@ async def test_whatsapp_green_webhook_qr_scanned(
     if len(accounts) > 0:
         account = accounts[0]
         print("account.connection_status", account.connection_status)
-        assert account.connection_status.value in ["connected",  "disconnected"] 
+        assert account.connection_status.value in ["connected", "disconnected"]

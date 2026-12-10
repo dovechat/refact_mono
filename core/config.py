@@ -12,9 +12,11 @@ DEFAULT_CORS_ORIGINS = (
     "http://localhost:3000,http://127.0.0.1:3000,"
     "http://localhost:3001,http://127.0.0.1:3001,"
     "http://localhost:5173,http://127.0.0.1:5173,"
+    "http://localhost:5174,http://127.0.0.1:5174,"
     "http://localhost:8000,http://127.0.0.1:8000,"
     "http://localhost:8001,http://127.0.0.1:8001,"
-    "http://localhost:8080,http://127.0.0.1:8080"
+    "http://localhost:8080,http://127.0.0.1:8080,"
+    "https://dchat.runs-at.dev"
 )
 
 
@@ -39,6 +41,7 @@ class Settings(BaseSettings):
 
     # Service-to-service auth for /internal/* endpoints (chat <-> crm)
     internal_api_token: str = ""
+    tg_connector_url: str = "http://tg-connector:8000"
     access_token_expire_minutes: int = 1440  # на проде задать через env ACCESS_TOKEN_EXPIRE_MINUTES
     invite_token_expire_hours: int = 72
     invite_url: str = "https://tg.dove-chat.pro/dev/lc/invite"
@@ -46,8 +49,9 @@ class Settings(BaseSettings):
 
     # API
     host_url: str = "http://localhost"
+    AUTH_PORT: str = ""
     proxy_url: str = "http://localhost"
-    proxy_green_url: str = "https://tg.dove-chat.pro/green"  # api.green-api.com
+    proxy_green_url: str = "https://dchat.runs-at.dev/green"  # api.green-api.com
     proxy_green_wh: str = ""
     proxy_green_login: str = ""
     proxy_green_password: str = ""
@@ -61,16 +65,16 @@ class Settings(BaseSettings):
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
     smtp_user: str | None = None  # ← Optional
-    smtp_password: str | None = None  # ← Optional  
+    smtp_password: str | None = None  # ← Optional
     smtp_from: str | None = None
     otp_subject: str = "Authorization code"
     manager_subject: str = "Invitation to DChat"
 
     app_host: str = "localhost"
-    app_port: int =  8070
-    adm_app_port: int | str | None  = 8072
-    account_port: int | str | None  = 8071
-    chat_port: int | str | None  = 8001
+    app_port: int = 8070
+    adm_app_port: int | str | None = 8072
+    account_port: int | str | None = 8071
+    chat_port: int | str | None = 8001
 
     device_id: str = ""
     phone: str = ""
@@ -93,7 +97,7 @@ class Settings(BaseSettings):
     tg_proxy_secret: str = ""
     vk_webhook_domain: str = ""
     notification_bot_token: str = ""
-    low_balance_warn_days: tuple[int, ...]  = (5, 3)
+    low_balance_warn_days: tuple[int, ...] = (5, 3)
 
     s3_endpoint: str = "minio:9000"
     s3_access_key: str = ""
@@ -117,7 +121,7 @@ class Settings(BaseSettings):
     BITRIX_CLIENT_ID: str = ""
     BITRIX_CLIENT_SECRET: str = ""
     BITRIX_APPLICATION_TOKEN: str = ""
-    
+
     CHANNELS: list = [
         "telegram_bot",
         "telegram_user",
@@ -134,13 +138,13 @@ class Settings(BaseSettings):
         "dovechat_waba": "DoveChat WABA",
     }
 
-    TOPICS: list = [k + "_outgoing"  for k in CHANNELS]
+    TOPICS: list = [k + "_outgoing" for k in CHANNELS]
     BITRIX_CONNECTOR_MAP: dict = {k: "dovechat_" + k for k in CHANNELS}
-    BITRIX_CONNECTOR_CHANNEL_MAP: dict = {"dovechat_" +  k: k for k in CHANNELS}
+    BITRIX_CONNECTOR_CHANNEL_MAP: dict = {"dovechat_" + k: k for k in CHANNELS}
     CHANNEL_HANDLERS: dict = {k: "create_msg_" + k for k in CHANNELS}
 
     # AML
-    channel_id: str  = ""
+    channel_id: str = ""
     channel_secret: str = ""
     AMO_CLIENT_ID: str = ""
     AMO_CLIENT_SECRET: str = ""
@@ -148,9 +152,7 @@ class Settings(BaseSettings):
     AMO_CHANNEL_ID: str = ""
     AMO_CHANNEL_SECRET: str = ""
     AMO_OAUTH_URL: str = "https://www.kommo.com/oauth"
-    AMO_AUTHORIZE_URL: str = (
-        "https://new1782329019.amocrm.ru/oauth2/authorize"
-    )
+    AMO_AUTHORIZE_URL: str = "https://new1782329019.amocrm.ru/oauth2/authorize"
 
     TOPIC_INCOMING_MESSAGES: str = "telegram.incoming.messages"
     TOPIC_MESSAGE_STATUS: str = "telegram.message.status"
@@ -179,12 +181,13 @@ class Settings(BaseSettings):
         """
         return f"{self.s3_external_url.rstrip('/')}/{self.s3_bt_bucket.strip('/')}"
 
-    '''
+    """
     @field_validator('app_port', mode='before')
     @classmethod
     def parse_port(cls, v):
         return int(v)
-    '''
+    """
+
 
 settings: Settings = Settings()
 
@@ -194,6 +197,4 @@ if settings.secret_key == "change-me-to-a-long-random-string":
         "JWTs are signed with a publicly known key - set SECRET_KEY in the environment."
     )
 if not settings.internal_api_token:
-    log.error(
-        "INTERNAL_API_TOKEN is not set - /internal/* endpoints will reject every request."
-    )
+    log.error("INTERNAL_API_TOKEN is not set - /internal/* endpoints will reject every request.")

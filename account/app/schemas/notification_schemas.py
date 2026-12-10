@@ -1,17 +1,18 @@
+import re
 from datetime import datetime
 from typing import Optional
 from uuid import UUID
-from pydantic import BaseModel, EmailStr, field_validator
-import re
+
+from pydantic import BaseModel, field_validator
 
 from models.notifications import (
-    NotificationType,
     NotificationChannel,
     NotificationStatus,
+    NotificationType,
 )
 
-
 # ============ NotificationSettings ============
+
 
 class NotificationSettingsBase(BaseModel):
     notification_type: NotificationType
@@ -19,25 +20,25 @@ class NotificationSettingsBase(BaseModel):
     enabled: bool = True
     target: str
 
-    @field_validator('target')
+    @field_validator("target")
     @classmethod
     def validate_target(cls, v: str, info) -> str:
-        channel = info.data.get('channel')
+        channel = info.data.get("channel")
 
         if channel == NotificationChannel.email:
             # Простая проверка email
-            if not re.match(r'^[^@]+@[^@]+\.[^@]+$', v):
-                raise ValueError('Invalid email format')
+            if not re.match(r"^[^@]+@[^@]+\.[^@]+$", v):
+                raise ValueError("Invalid email format")
 
         elif channel == NotificationChannel.telegram:
             # Telegram chat_id - число или @username
-            if not (v.startswith('@') or v.lstrip('-').isdigit()):
-                raise ValueError('Invalid telegram chat_id (must be @username or numeric)')
+            if not (v.startswith("@") or v.lstrip("-").isdigit()):
+                raise ValueError("Invalid telegram chat_id (must be @username or numeric)")
 
         elif channel == NotificationChannel.sms:
             # Телефон - только цифры и +
-            if not re.match(r'^\+?[0-9]{10,15}$', v):
-                raise ValueError('Invalid phone format (use +1234567890)')
+            if not re.match(r"^\+?[0-9]{10,15}$", v):
+                raise ValueError("Invalid phone format (use +1234567890)")
 
         return v
 
@@ -62,6 +63,7 @@ class NotificationSettingsResponse(NotificationSettingsBase):
 
 
 # ============ NotificationLog ============
+
 
 class NotificationLogResponse(BaseModel):
     id: int

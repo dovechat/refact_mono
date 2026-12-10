@@ -1,10 +1,12 @@
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from unittest.mock import AsyncMock, patch
 
-from app.api.v1.websocket import router as websocket_router, validate_token
+from app.api.v1.websocket import router as websocket_router
+from app.api.v1.websocket import validate_token
 
 
 def make_app():
@@ -14,6 +16,7 @@ def make_app():
 
 
 # ---------- validate_token ----------
+
 
 @pytest.mark.asyncio
 async def test_validate_token_valid():
@@ -33,6 +36,7 @@ async def test_validate_token_invalid():
 
 # ---------- /chat/{conversation_id} ----------
 
+
 def test_chat_ws_unauthorized_closes():
     app = make_app()
     client = TestClient(app)
@@ -48,8 +52,10 @@ def test_chat_ws_success_connects_and_disconnects():
     client = TestClient(app)
     user = {"sub": "user-1", "tenant_id": "tenant-1", "role": "agent"}
 
-    with patch("app.api.v1.websocket.validate_token", new=AsyncMock(return_value=user)), \
-         patch("app.api.v1.websocket.manager") as mock_manager:
+    with (
+        patch("app.api.v1.websocket.validate_token", new=AsyncMock(return_value=user)),
+        patch("app.api.v1.websocket.manager") as mock_manager,
+    ):
         mock_manager.connect = AsyncMock()
         mock_manager.disconnect = AsyncMock()
 
@@ -62,10 +68,13 @@ def test_chat_ws_success_connects_and_disconnects():
     assert call.kwargs["user_id"] == "user-1"
     assert call.kwargs["tenant_id"] == "tenant-1"
     assert call.kwargs["role"] == "agent"
-    mock_manager.disconnect.assert_awaited_once_with("conv-1", mock_manager.disconnect.call_args.args[1])
+    mock_manager.disconnect.assert_awaited_once_with(
+        "conv-1", mock_manager.disconnect.call_args.args[1]
+    )
 
 
 # ---------- /tenant/{tenant_id} ----------
+
 
 def test_tenant_ws_mismatched_tenant_closes():
     app = make_app()
@@ -94,8 +103,10 @@ def test_tenant_ws_success_connects_and_disconnects():
     client = TestClient(app)
     user = {"sub": "user-1", "tenant_id": "tenant-A", "role": "agent"}
 
-    with patch("app.api.v1.websocket.validate_token", new=AsyncMock(return_value=user)), \
-         patch("app.api.v1.websocket.manager") as mock_manager:
+    with (
+        patch("app.api.v1.websocket.validate_token", new=AsyncMock(return_value=user)),
+        patch("app.api.v1.websocket.manager") as mock_manager,
+    ):
         mock_manager.connect_tenant = AsyncMock()
         mock_manager.disconnect_tenant = AsyncMock()
 
@@ -108,6 +119,7 @@ def test_tenant_ws_success_connects_and_disconnects():
 
 
 # ---------- /user ----------
+
 
 def test_user_ws_unauthorized_closes():
     app = make_app()
@@ -124,8 +136,10 @@ def test_user_ws_success_uses_user_id_as_connect_key():
     client = TestClient(app)
     user = {"sub": "user-42", "tenant_id": "tenant-A", "role": "agent"}
 
-    with patch("app.api.v1.websocket.validate_token", new=AsyncMock(return_value=user)), \
-         patch("app.api.v1.websocket.manager") as mock_manager:
+    with (
+        patch("app.api.v1.websocket.validate_token", new=AsyncMock(return_value=user)),
+        patch("app.api.v1.websocket.manager") as mock_manager,
+    ):
         mock_manager.connect_tenant = AsyncMock()
         mock_manager.disconnect_tenant = AsyncMock()
 

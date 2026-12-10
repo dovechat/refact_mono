@@ -123,14 +123,14 @@ disallow_incomplete_defs = true
 # ============================================================================
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["account/tests"]
+testpaths = ["account/tests", "chat/tests", "tg_connector/tests"]
 asyncio_mode = "auto"
 
 # ============================================================================
 # COVERAGE Configuration
 # ============================================================================
 [tool.coverage.run]
-source = ["account/app", "models", "schemas", "repo"]
+source = ["account/app", "chat/app", "tg_connector", "models", "schemas", "repo"]
 omit = [
     "*/tests/*",
     "*/migrations/*",

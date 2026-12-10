@@ -1,9 +1,11 @@
 import logging
+
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
-from core.config import settings
-from app.senders.base import BaseSender
+
 from app.schemas.chat_schemas import MessageCreate
+from app.senders.base import BaseSender
+from core.config import settings
 from infra.utils import get_file_from_s3
 from notification.notification_caller import notify_connection_error
 
@@ -50,10 +52,7 @@ class TelegramBotSender(BaseSender):
         if settings.load_test_mode:
             return {"ok": True, "mock": True}
         url = f"{settings.tg_bot_send_url}/bot{self.bot_token}/sendMessage"
-        payload = {
-            "chat_id": data.phone,
-            "text": data.text
-        }
+        payload = {"chat_id": data.phone, "text": data.text}
         async with httpx.AsyncClient() as client:
             response = await client.post(url, json=payload)
             result = response.json()
@@ -67,18 +66,16 @@ class TelegramBotSender(BaseSender):
             file_bytes, _ = await get_file_from_s3(m["id"])
             filename = m.get("file_name", "_")
             mime_type = m.get("mime_type")
-            if mime_type and mime_type.startswith('image/'):
+            if mime_type and mime_type.startswith("image/"):
                 url = f"{settings.tg_bot_send_url}/bot{self.bot_token}/sendPhoto"
-                files = {'photo': (filename, file_bytes, mime_type)}
+                files = {"photo": (filename, file_bytes, mime_type)}
             else:
                 url = f"{settings.tg_bot_send_url}/bot{self.bot_token}/sendDocument"
-                files = {'document': (filename, file_bytes, mime_type or 'application/octet-stream')}
+                files = {
+                    "document": (filename, file_bytes, mime_type or "application/octet-stream")
+                }
 
-            payload = {
-                'chat_id': data.phone,
-                'caption': data.text
-            }
-
+            payload = {"chat_id": data.phone, "caption": data.text}
 
             async with httpx.AsyncClient() as client:
                 response = await client.post(url, data=payload, files=files)
@@ -111,4 +108,3 @@ class TelegramBotSender(BaseSender):
             if not result.get("ok"):
                 raise Exception(f"Telegram API error: {result}")
             return result
-    

@@ -1,24 +1,22 @@
 """Admin API: billing and balance management."""
+
 import uuid
 
-from fastapi import APIRouter, Depends, status, Query
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPBearer
 
-from app.core.dependencies import AdminUser, DBSession, get_billing_service
-from app.core.uow import AdminUnitOfWork
+from app.core.dependencies import AdminUser, get_billing_service
 from app.schemas.admin_schemas import (
     AdjustmentRequest,
     BalanceOut,
     LedgerListResponse,
     MessageResponse,
-    TenantShortOut,
     TariffCreate,
+    TariffResponse,
     TariffUpdate,
-    TariffResponse
+    TenantShortOut,
 )
 from app.services.billing_service import AdminBillingService
-from core.dependencies import get_current_user
-from schemas.auth_schemas import UserContext
 
 router = APIRouter(prefix="/billing", tags=["Admin — Billing"])
 auth_scheme = HTTPBearer()
@@ -29,6 +27,7 @@ tariff_router = APIRouter(
     dependencies=[Depends(auth_scheme)],
     redirect_slashes=False,
 )
+
 
 @router.get("/ledger", response_model=LedgerListResponse)
 async def get_ledger(
@@ -61,7 +60,7 @@ async def get_ledger(
 async def get_tenant_balance(
     tenant_id: uuid.UUID,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service)
+    billing_service: AdminBillingService = Depends(get_billing_service),
 ):
     """Текущий баланс тенанта (main + bonus)."""
     return await billing_service.get_balance(tenant_id, actor_id=uuid.UUID(admin["sub"]))
@@ -72,7 +71,7 @@ async def create_adjustment(
     tenant_id: uuid.UUID,
     request: AdjustmentRequest,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service)
+    billing_service: AdminBillingService = Depends(get_billing_service),
 ):
     """
     Ручная корректировка баланса тенанта администратором.
@@ -85,21 +84,20 @@ async def create_adjustment(
         actor_id=uuid.UUID(admin["sub"]),
     )
 
+
 @router.get("/tenants", response_model=list[TenantShortOut])
 async def list_tenants(
-    admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service)
+    admin: AdminUser, billing_service: AdminBillingService = Depends(get_billing_service)
 ):
     return await billing_service.get_tenants()
 
 
-
 # === TARIFF ENDPOINTS ===
+
 
 @tariff_router.get("", response_model=list[TariffResponse])
 async def get_tariffs(
-    admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service)
+    admin: AdminUser, billing_service: AdminBillingService = Depends(get_billing_service)
 ) -> list[TariffResponse]:
     """Get all active tariffs"""
     return await billing_service.get_tariffs()
@@ -109,10 +107,13 @@ async def get_tariffs(
 async def create_tariff(
     data: TariffCreate,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service)
+    billing_service: AdminBillingService = Depends(get_billing_service),
 ) -> TariffResponse:
     """Create new tariff (admin only)"""
-    return await billing_service.create_tariff(data, actor_id=uuid.UUID(admin["sub"]),)
+    return await billing_service.create_tariff(
+        data,
+        actor_id=uuid.UUID(admin["sub"]),
+    )
 
 
 @tariff_router.patch("/{tariff_id}", response_model=TariffResponse)
@@ -120,17 +121,23 @@ async def update_tariff(
     tariff_id: uuid.UUID,
     data: TariffUpdate,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service)
+    billing_service: AdminBillingService = Depends(get_billing_service),
 ) -> TariffResponse:
     """Update tariff (admin only)"""
-    return await billing_service.update_tariff(tariff_id, data, actor_id=uuid.UUID(admin["sub"]),)
+    return await billing_service.update_tariff(
+        tariff_id,
+        data,
+        actor_id=uuid.UUID(admin["sub"]),
+    )
 
 
 @tariff_router.delete("/{tariff_id}", status_code=204)
 async def delete_tariff(
     tariff_id: uuid.UUID,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service)
+    billing_service: AdminBillingService = Depends(get_billing_service),
 ):
-    await billing_service.delete_tariff(tariff_id, actor_id=uuid.UUID(admin["sub"]),)
-
+    await billing_service.delete_tariff(
+        tariff_id,
+        actor_id=uuid.UUID(admin["sub"]),
+    )

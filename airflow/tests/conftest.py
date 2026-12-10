@@ -1,17 +1,17 @@
 import asyncio
 import contextlib
-import uuid
 import json
-import pytest
-import pytest_asyncio
+import uuid
 from datetime import datetime, timedelta, timezone
+
+import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+
 from core.config import settings
 from core.database import engine
-from models.lines import Line, Instance, ChannelAccount, ChannelType, InstanceStatus, LineStatus
 from infra.crypto import encrypt
-
+from models.lines import ChannelAccount, ChannelType, Instance, InstanceStatus, Line, LineStatus
 
 test_engine = create_async_engine(
     settings.database_url,
@@ -56,6 +56,7 @@ def event_loop_policy():
 
 
 # ------ lines
+
 
 @pytest.fixture
 async def test_line(test_tenant):
@@ -125,7 +126,8 @@ async def test_channel_account(test_line):
                 await session.commit()
 
 
-from models.tenants import Tenant, TenantStatus, TenantPayment
+from models.tenants import Tenant, TenantPayment, TenantStatus
+
 
 @pytest.fixture
 async def test_tenant():

@@ -27,6 +27,7 @@ def make_service():
 
 # ---------- WebhookHandlerFactory ----------
 
+
 @pytest.mark.parametrize(
     "event_type,expected_cls",
     [
@@ -47,6 +48,7 @@ def test_get_handler_unknown_type_returns_none():
 
 # ---------- IncomingMessageHandler ----------
 
+
 @pytest.mark.asyncio
 async def test_incoming_message_handler_no_text_skips():
     chat_service = AsyncMock()
@@ -66,16 +68,21 @@ async def test_incoming_message_handler_saves_message():
         "senderData": {"chatId": "1@c.us"},
     }
     await handler.handle("conv-1", payload, {"chat_service": chat_service})
-    chat_service.save_incoming_green.assert_awaited_once_with(conversation_id="conv-1", payload=payload)
+    chat_service.save_incoming_green.assert_awaited_once_with(
+        conversation_id="conv-1", payload=payload
+    )
 
 
 # ---------- MessageStatusHandler ----------
+
 
 @pytest.mark.asyncio
 async def test_status_handler_missing_fields_skips():
     chat_service = AsyncMock()
     handler = MessageStatusHandler()
-    await handler.handle("line-1", {"idMessage": None, "status": None}, {"chat_service": chat_service})
+    await handler.handle(
+        "line-1", {"idMessage": None, "status": None}, {"chat_service": chat_service}
+    )
     chat_service.update_message_status.assert_not_called()
 
 
@@ -85,10 +92,13 @@ async def test_status_handler_updates_status():
     handler = MessageStatusHandler()
     payload = {"idMessage": "ext-1", "status": "delivered"}
     await handler.handle("line-1", payload, {"chat_service": chat_service})
-    chat_service.update_message_status.assert_awaited_once_with(external_id="ext-1", status="delivered")
+    chat_service.update_message_status.assert_awaited_once_with(
+        external_id="ext-1", status="delivered"
+    )
 
 
 # ---------- StateChangedHandler ----------
+
 
 @pytest.mark.asyncio
 async def test_state_handler_not_authorized_skips():
@@ -136,6 +146,7 @@ async def test_state_handler_authorized_updates_account():
 
 
 # ---------- WebhookService.process_green_webhook ----------
+
 
 @pytest.mark.asyncio
 async def test_process_green_webhook_no_instance_id_returns():

@@ -1,28 +1,28 @@
 """Admin service: users and tenants management."""
+
 import logging
 from uuid import UUID
 
 from fastapi import HTTPException, status
 
-from core.security import get_password_hash
 from app.core.uow import AdminUnitOfWork
 from app.schemas.admin_schemas import (
-    UserOut,
-    UserListResponse,
-    SetUserStatusRequest,
-    ResetPasswordRequest,
-    TenantOut,
-    TenantListResponse,
-    SetTenantStatusRequest,
     MessageResponse,
+    ResetPasswordRequest,
+    SetTenantStatusRequest,
+    SetUserStatusRequest,
+    TenantListResponse,
+    TenantOut,
     UpdateTenantRequest,
+    UserListResponse,
+    UserOut,
 )
+from core.security import get_password_hash
 
 log = logging.getLogger("uvicorn.error")
 
 
 class AdminTenantService:
-
     def __init__(self, uow: AdminUnitOfWork) -> None:
         self._uow = uow
 
@@ -72,10 +72,15 @@ class AdminTenantService:
             action="set_user_status",
             resource_type="user",
             resource_id=user_id,
-            details={"old_status": old_status.value if hasattr(old_status, 'value') else old_status, "new_status": request.status.value},
+            details={
+                "old_status": old_status.value if hasattr(old_status, "value") else old_status,
+                "new_status": request.status.value,
+            },
         )
 
-        log.info(f"Admin {actor_id}: user {user_id} status changed {old_status} → {request.status.value}")
+        log.info(
+            f"Admin {actor_id}: user {user_id} status changed {old_status} → {request.status.value}"
+        )
         return MessageResponse(message=f"User status updated to {request.status.value}")
 
     async def reset_password(
@@ -124,7 +129,8 @@ class AdminTenantService:
             filters["locale"] = locale
 
         tenants = await self._uow.tenants.get_multi(
-            skip=skip, limit=limit,
+            skip=skip,
+            limit=limit,
             filters=filters or None,
             order_by=[("name", "asc")],
         )
@@ -166,15 +172,18 @@ class AdminTenantService:
             },
         )
 
-        log.info(f"Admin {actor_id}: tenant {tenant_id} status {old_status} → {request.status.value}")
+        log.info(
+            f"Admin {actor_id}: tenant {tenant_id} status {old_status} → {request.status.value}"
+        )
         return MessageResponse(message=f"Статус компании изменён на {request.status.value}")
 
-    
-    async def update_tenant(self, tenant_id: UUID, request: UpdateTenantRequest, actor_id: UUID) -> TenantOut:
+    async def update_tenant(
+        self, tenant_id: UUID, request: UpdateTenantRequest, actor_id: UUID
+    ) -> TenantOut:
         tenant = await self._uow.tenants.get_by_id(tenant_id)
         if not tenant:
             raise HTTPException(status_code=404, detail="Компания не найдена")
-    
+
         data = request.model_dump(exclude_none=True)
         await self._uow.tenants.update(tenant, **data)
         await self._uow.audit.log(

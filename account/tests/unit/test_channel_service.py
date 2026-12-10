@@ -1,25 +1,28 @@
-import pytest
 import uuid
-
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
+
+import pytest
 from fastapi import HTTPException
 
-from app.services.channel_service import ChannelAccountService
 from app.schemas.channel_schemas import (
+    ChannelAccountResponse,
     TelegramBotCredentials,
     TelegramUserCredentials,
     VKCredentials,
-    ChannelAccountResponse
 )
-from schemas.line_schemas import ChannelType
+from app.services.channel_service import ChannelAccountService
 from infra.crypto import encrypt
+from models.lines import ChannelType
 
 
 @pytest.fixture
 def mock_channel_account():
     """Mock channel account object"""
-    enc_data = encrypt('{"phone":"+11213456789", "session_string":"8bsfg98bsfgsfgnsfgns8fghspfgnsfgnws"}')
+    enc_data = encrypt(
+        '{"phone":"+11213456789", "session_string":"8bsfg98bsfgsfgnsfgns8fghspfgnsfgnws"}'
+    )
+
     class MockChannelAccount:
         def __init__(self):
             self.id = uuid.uuid4()
@@ -50,7 +53,7 @@ def channel_service():
         channel_repo=mock_channel_repo,
         line_repo=mock_line_repo,
         instance_repo=AsyncMock(),
-        crm_line_repo=AsyncMock()
+        crm_line_repo=AsyncMock(),
     )
 
 
@@ -65,11 +68,12 @@ def channel_service_waba():
         channel_repo=mock_channel,
         line_repo=mock_line,
         instance_repo=mock_instance,
-        crm_line_repo=AsyncMock()
+        crm_line_repo=AsyncMock(),
     )
 
 
 # === GET TESTS ===
+
 
 @pytest.mark.asyncio
 async def test_get_account_success(channel_service, mock_line, mock_channel_account):
@@ -77,16 +81,16 @@ async def test_get_account_success(channel_service, mock_line, mock_channel_acco
     line_id = mock_line.id
     tenant_id = mock_line.tenant_id
 
-    
     channel_service.line_repo.get_line_by_id.return_value = mock_line
     channel_service.channel_repo.get_by_line_and_type.return_value = mock_channel_account
-    
-    result = await channel_service.get_account(line_id, tenant_id, ChannelType.WHATSAPP_GREEN)
-    '''
+
+    result = await channel_service.get_account(line_id, tenant_id, ChannelType.whatsapp_green)
+    """
     assert isinstance(result, ChannelAccountResponse)
     assert result.line_id == mock_channel_account.line_id
     assert result.channel_type == "telegram_bot"
-    '''
+    """
+
 
 @pytest.mark.asyncio
 async def test_get_account_line_not_found(channel_service):
@@ -97,7 +101,7 @@ async def test_get_account_line_not_found(channel_service):
     channel_service.line_repo.get_line_by_id.return_value = None
 
     with pytest.raises(HTTPException) as exc:
-        await channel_service.get_account(line_id, tenant_id, ChannelType.WHATSAPP_GREEN)
+        await channel_service.get_account(line_id, tenant_id, ChannelType.whatsapp_green)
 
     assert exc.value.status_code == 404
 
@@ -112,12 +116,13 @@ async def test_get_account_not_found(channel_service, mock_line):
     channel_service.channel_repo.get_by_line_and_type.return_value = None
     channel_service.channel_repo.get_by_line_and_type.return_value = None
 
-    res = await channel_service.get_account(line_id, tenant_id, ChannelType.WHATSAPP_GREEN)
+    res = await channel_service.get_account(line_id, tenant_id, ChannelType.whatsapp_green)
     assert res.id is None
     assert res.line_id == line_id
 
 
 # === UPDATE TELEGRAM BOT TESTS ===
+
 
 @pytest.mark.asyncio
 async def test_update_telegram_bot_success(channel_service, mock_line, mock_channel_account):
@@ -128,7 +133,7 @@ async def test_update_telegram_bot_success(channel_service, mock_line, mock_chan
 
     credentials = TelegramBotCredentials(
         bot_token="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11",
-        webhook_url="https://example.com/webhook"
+        webhook_url="https://example.com/webhook",
     )
 
     channel_service.line_repo.get_line_by_id.return_value = mock_line
@@ -142,7 +147,9 @@ async def test_update_telegram_bot_success(channel_service, mock_line, mock_chan
 
 
 @pytest.mark.asyncio
-async def test_update_telegram_bot_creates_if_not_exists(channel_service, mock_line, mock_channel_account):
+async def test_update_telegram_bot_creates_if_not_exists(
+    channel_service, mock_line, mock_channel_account
+):
     """Test creating channel account if it doesn't exist"""
     line_id = mock_line.id
     tenant_id = mock_line.tenant_id
@@ -163,6 +170,7 @@ async def test_update_telegram_bot_creates_if_not_exists(channel_service, mock_l
 
 # === UPDATE TELEGRAM USER TESTS ===
 
+
 @pytest.mark.asyncio
 async def test_update_telegram_user_success(channel_service, mock_line, mock_channel_account):
     """Test updating Telegram User credentials"""
@@ -172,10 +180,7 @@ async def test_update_telegram_user_success(channel_service, mock_line, mock_cha
     mock_channel_account.channel_type = "telegram_user"
 
     credentials = TelegramUserCredentials(
-        phone="+1234567890",
-        api_id="12345",
-        api_hash="abcdef123456",
-        session_string="test_session"
+        phone="+1234567890", api_id="12345", api_hash="abcdef123456", session_string="test_session"
     )
 
     channel_service.line_repo.get_line_by_id.return_value = mock_line
@@ -195,13 +200,13 @@ async def test_update_waba_success(channel_service_waba, mock_line):
     tenant_id = mock_line.tenant_id
     api_key = "test-waba-key-123"
 
-    mock_line.channel_type = ChannelType.WABA
+    mock_line.channel_type = ChannelType.waba
     mock_updated = MagicMock(
         id=uuid.uuid4(),
         line_id=line_id,
         channel_type="waba",
         state_json={},
-        updated_at=datetime.now()
+        updated_at=datetime.now(),
     )
 
     channel_service_waba.line_repo.get_line_by_id.return_value = mock_line
@@ -217,6 +222,7 @@ async def test_update_waba_success(channel_service_waba, mock_line):
 
 # === UPDATE VK TESTS ===
 
+
 @pytest.mark.asyncio
 async def test_update_vk_success(channel_service, mock_line, mock_channel_account):
     """Test updating VK credentials"""
@@ -225,10 +231,7 @@ async def test_update_vk_success(channel_service, mock_line, mock_channel_accoun
     tenant_id = mock_line.tenant_id
     mock_channel_account.channel_type = "vk"
 
-    credentials = VKCredentials(
-        access_token="vk_token_12345",
-        group_id="67890"
-    )
+    credentials = VKCredentials(access_token="vk_token_12345", group_id="67890")
 
     channel_service.line_repo.get_line_by_id.return_value = mock_line
     channel_service.channel_repo.get_by_line_and_type.return_value = mock_channel_account
@@ -247,6 +250,7 @@ async def test_update_vk_success(channel_service, mock_line, mock_channel_accoun
 
     channel_service.channel_repo.update_account.assert_called_once()
     assert isinstance(result, ChannelAccountResponse)
+
 
 '''
 # === UPDATE STATE TESTS ===

@@ -9,9 +9,9 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import HTTPException
 
-from core.config import settings
-from infra.crypto import encrypt, decrypt
 from app.schemas.vk_oauth_schemas import VKGroupOption
+from core.config import settings
+from infra.crypto import decrypt, encrypt
 
 VK_AUTHORIZE_URL = "https://id.vk.com/authorize"
 VK_TOKEN_URL = "https://id.vk.com/oauth2/auth"
@@ -42,27 +42,33 @@ class VKOAuthService:
         line_id: uuid.UUID,
     ) -> str:
         code_verifier = base64.urlsafe_b64encode(os.urandom(64)).decode().rstrip("=")
-        code_challenge = base64.urlsafe_b64encode(
-            hashlib.sha256(code_verifier.encode()).digest()
-        ).decode().rstrip("=")
+        code_challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest())
+            .decode()
+            .rstrip("=")
+        )
 
-        state_raw = json.dumps({
-            "tenant_id": str(tenant_id),
-            "line_id": str(line_id),
-            "code_verifier": code_verifier,
-            "exp": int(time.time()) + STATE_TTL,
-        })
+        state_raw = json.dumps(
+            {
+                "tenant_id": str(tenant_id),
+                "line_id": str(line_id),
+                "code_verifier": code_verifier,
+                "exp": int(time.time()) + STATE_TTL,
+            }
+        )
         state = encrypt(state_raw, AAD_STATE)
 
-        params = urlencode({
-            "client_id": settings.VK_OAUTH_CLIENT_ID,
-            "redirect_uri": settings.VK_OAUTH_REDIRECT_URI,
-            "response_type": "code",
-            "scope": settings.VK_OAUTH_SCOPE,
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-        })
+        params = urlencode(
+            {
+                "client_id": settings.VK_OAUTH_CLIENT_ID,
+                "redirect_uri": settings.VK_OAUTH_REDIRECT_URI,
+                "response_type": "code",
+                "scope": settings.VK_OAUTH_SCOPE,
+                "state": state,
+                "code_challenge": code_challenge,
+                "code_challenge_method": "S256",
+            }
+        )
         return f"{VK_AUTHORIZE_URL}?{params}"
 
     async def handle_callback(
@@ -112,13 +118,15 @@ class VKOAuthService:
             for g in items
         ]
 
-        payload_raw = json.dumps({
-            "tenant_id": state_data["tenant_id"],
-            "line_id": state_data["line_id"],
-            "user_access_token": user_access_token,
-            "group_ids": [g.id for g in groups],
-            "exp": int(time.time()) + STATE_TTL,
-        })
+        payload_raw = json.dumps(
+            {
+                "tenant_id": state_data["tenant_id"],
+                "line_id": state_data["line_id"],
+                "user_access_token": user_access_token,
+                "group_ids": [g.id for g in groups],
+                "exp": int(time.time()) + STATE_TTL,
+            }
+        )
         payload = encrypt(payload_raw, AAD_PAYLOAD)
         return payload, groups
 
@@ -132,10 +140,7 @@ class VKOAuthService:
         data = json.loads(decrypt(payload, AAD_PAYLOAD))
         if data["exp"] < int(time.time()):
             raise ValueError("payload_expired")
-        if (
-            data["tenant_id"] != str(tenant_id)
-            or data["line_id"] != str(line_id)
-        ):
+        if data["tenant_id"] != str(tenant_id) or data["line_id"] != str(line_id):
             raise ValueError("payload_mismatch")
         if group_id not in data.get("group_ids", []):
             raise ValueError("group_not_allowed")

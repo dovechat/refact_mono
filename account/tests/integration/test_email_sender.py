@@ -1,11 +1,13 @@
 import pytest
-from core.config import settings
-from infra.email.sender import BaseEmailSender, OTPSender
+
+from infra.email.sender import OTPSender
+
 
 @pytest.fixture(scope="session")
 def real_sender():
     """Real sender with your .env credentials"""
     return OTPSender()
+
 
 # uncomment when stage mail server or account will be set up
 '''

@@ -1,4 +1,5 @@
 """Admin service: stats dashboard and audit log."""
+
 import logging
 from uuid import UUID
 
@@ -13,7 +14,6 @@ log = logging.getLogger("uvicorn.error")
 
 
 class AdminStatsService:
-
     def __init__(self, uow: AdminUnitOfWork) -> None:
         self._uow = uow
 
@@ -48,11 +48,12 @@ class AdminStatsService:
 
 
 class AdminAuditService:
-
     def __init__(self, uow: AdminUnitOfWork) -> None:
         self._uow = uow
 
-    async def _resolve_entity_name(self, entity_type: str | None, entity_id: str | None) -> str | None:
+    async def _resolve_entity_name(
+        self, entity_type: str | None, entity_id: str | None
+    ) -> str | None:
         if not entity_type or not entity_id:
             return None
         if entity_type == "line":
@@ -74,15 +75,14 @@ class AdminAuditService:
             obj = await self._uow.tenants.get_by_id(entity_id)
             return obj.name if obj else "удалено"
 
-
     async def get_logs(
-            self,
-            skip: int,
-            limit: int,
-            user_id_filter: UUID | None,
-            entity_type: str | None,
-            action: str | None,
-            requesting_user_id: UUID,
+        self,
+        skip: int,
+        limit: int,
+        user_id_filter: UUID | None,
+        entity_type: str | None,
+        action: str | None,
+        requesting_user_id: UUID,
     ) -> AuditLogListResponse:
         logs = await self._uow.audit.get_logs(
             skip=skip,
@@ -95,8 +95,12 @@ class AdminAuditService:
         for entry in logs:
             user_obj = await self._uow.users.get_user(entry.user_id) if entry.user_id else None
             entity_name = await self._resolve_entity_name(entry.entity_type, entry.entity_id)
-            items.append(AuditLogOut.model_validate(entry).model_copy(update={
-                "user": user_obj.email if user_obj else None,
-                "entity_name": entity_name,
-            }))
+            items.append(
+                AuditLogOut.model_validate(entry).model_copy(
+                    update={
+                        "user": user_obj.email if user_obj else None,
+                        "entity_name": entity_name,
+                    }
+                )
+            )
         return AuditLogListResponse(items=items, total=len(logs))

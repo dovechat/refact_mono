@@ -1,8 +1,10 @@
-import pytest
 import uuid
 from datetime import datetime, timezone
-from httpx import AsyncClient
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from httpx import AsyncClient
+
 from app.api.main import app
 from app.api.v1.chat import get_chat_service
 from core.config import settings
@@ -42,7 +44,6 @@ def override_deps(mock_current_user, mock_chat_service):
     app.dependency_overrides[get_chat_service] = lambda: mock_chat_service
     yield mock_current_user, mock_chat_service
     app.dependency_overrides.clear()
-
 
 
 class TestChatIntegration:
@@ -206,7 +207,6 @@ class TestChatIntegration:
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
 
-
     @pytest.mark.asyncio
     async def test_crm_robot_send(self, client, override_deps, mock_app_listener, internal_headers):
         _, mock_service = override_deps
@@ -277,14 +277,16 @@ class TestChatIntegration:
             response = await client.post(
                 "/v1/messages/tgbot",
                 data={
-                    "data": '{"conversation_id": "%s", "direction": "outbound", "text": "hi", "phone": "+1"}' % uuid.uuid4()},
+                    "data": (
+                        '{"conversation_id": "%s", "direction": "outbound", '
+                        '"text": "hi", "phone": "+1"}'
+                    )
+                    % uuid.uuid4()
+                },
             )
 
         mock_kafka.send_message.assert_called_once()
         assert response.status_code == 200
-
-
-
 
 
 class TestChatAPI:
@@ -295,26 +297,19 @@ class TestChatAPI:
 
     @pytest.mark.asyncio
     async def test_list_conversations_empty(self, client: AsyncClient, token_with_tenant):
-        response = await client.get(
-            "/v1/conversations",
-            headers=token_with_tenant
-        )
+        response = await client.get("/v1/conversations", headers=token_with_tenant)
         assert response.status_code == 401  # Токен мок, реальная аутентификация отклонит
 
     @pytest.mark.asyncio
     async def test_get_conversation_not_found(self, client: AsyncClient, token_with_tenant):
         random_id = uuid.uuid4()
-        response = await client.get(
-            f"/v1/conversations/{random_id}",
-            headers=token_with_tenant
-        )
+        response = await client.get(f"/v1/conversations/{random_id}", headers=token_with_tenant)
         assert response.status_code == 401  # меняем 404 на 401
 
     @pytest.mark.asyncio
     async def test_get_messages_not_found(self, client: AsyncClient, token_with_tenant):
         random_id = uuid.uuid4()
         response = await client.get(
-            f"/v1/conversations/{random_id}/messages",
-            headers=token_with_tenant
+            f"/v1/conversations/{random_id}/messages", headers=token_with_tenant
         )
         assert response.status_code == 401
