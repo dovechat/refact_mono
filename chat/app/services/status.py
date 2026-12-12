@@ -1,4 +1,5 @@
 import logging
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.bot_service import BotService
 from core.config import settings
@@ -9,7 +10,7 @@ log = logging.getLogger("uvicorn.error")
 
 
 class StatusService:
-    def __init__(self, db):
+    def __init__(self, db: AsyncSession):
         self.db = db
         self.channel_repo = ChannelAccountRepository(db)
 

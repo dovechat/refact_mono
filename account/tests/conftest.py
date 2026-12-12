@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -133,11 +134,12 @@ async def token_headers(test_user):
 @pytest.fixture
 async def token_with_tenant(client, test_user, test_tenant, token_headers):
     """Token with tenant_id after switching tenant"""
-    response = await client.post(
-        "/api/v1/auth/switch-tenant",
-        json={"tenant_id": str(test_tenant.id)},
-        headers=token_headers,
-    )
+    async with AsyncClient(base_url="http://auth:8073", timeout=10.0) as auth_client:
+        response = await auth_client.post(
+            "/auth/switch-tenant",
+            params={"tenant_id": str(test_tenant.id)},
+            headers=token_headers,
+        )
 
     print(f"test_user {test_user.id}")
     print(f"test_tenant {test_tenant.id}")

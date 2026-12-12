@@ -1,8 +1,8 @@
 [tool.poetry]
-name = "dovechat-admin"
+name = "dchat-admin"
 version = "0.1.0"
-description = "DoveChat Admin Panel Service"
-authors = ["DoveChat Team"]
+description = "DChat Admin Panel Service"
+authors = ["DChat Team"]
 packages = [{ include = "app" }]
 
 [tool.poetry.dependencies]

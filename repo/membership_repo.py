@@ -15,20 +15,6 @@ class MembershipRepository(BaseRepository[Membership]):
     def __init__(self, session: AsyncSession):
         super().__init__(Membership, session)
 
-    async def create_membership(self, data: MembershipCreate) -> Membership:
-        """Create new membership."""
-        return await self.create(**data.model_dump())
-
-    async def get_by_user_and_tenant(
-        self, user_id: uuid.UUID, tenant_id: uuid.UUID
-    ) -> Optional[Membership]:
-        """Get membership by user and tenant."""
-        query = select(Membership).where(
-            Membership.user_id == user_id, Membership.tenant_id == tenant_id
-        )
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()
-
     async def get_by_tenant(
         self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100, role: Optional[str] = None
     ) -> List[Membership]:
@@ -38,9 +24,3 @@ class MembershipRepository(BaseRepository[Membership]):
             query = query.where(Membership.role == role)
         result = await self.session.execute(query.offset(skip).limit(limit))
         return list(result.scalars().all())
-
-    async def delete_by_user_and_tenant(self, user_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
-        """Delete membership by user and tenant."""
-        membership = await self.get_by_user_and_tenant(user_id, tenant_id)
-        if membership:
-            await self.delete(membership)

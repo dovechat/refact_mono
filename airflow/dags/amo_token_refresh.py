@@ -22,7 +22,7 @@ CRM_ENABLED = os.getenv("CRM_ENABLED", "false").strip().lower() in (
 )
 
 DEFAULT_ARGS = {
-    "owner": "dovechat",
+    "owner": "dchat",
     "retries": 3,
     "retry_delay": timedelta(minutes=2),
     "retry_exponential_backoff": True,
@@ -73,7 +73,7 @@ if CRM_ENABLED:
         start_date=datetime(2025, 1, 1),
         catchup=False,
         default_args=DEFAULT_ARGS,
-        tags=["crm", "amocrm", "dovechat"],
+        tags=["crm", "amocrm", "dchat"],
     ) as dag:
         refresh = PythonOperator(
             task_id="refresh_amo_tokens",

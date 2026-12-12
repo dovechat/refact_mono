@@ -30,7 +30,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    project_dir: str = "/opt/dovechat"
+    project_dir: str = "/opt/dchat"
 
     # Database
     database_url: str
@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     tg_connector_url: str = "http://tg-connector:8000"
     access_token_expire_minutes: int = 1440  # на проде задать через env ACCESS_TOKEN_EXPIRE_MINUTES
     invite_token_expire_hours: int = 72
-    invite_url: str = "https://tg.dove-chat.pro/dev/lc/invite"
+    invite_url: str = "https://dchat.runs-at.dev/dev/lc/invite"
     refresh_token_expire_days: int = 7
 
     # API
@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     kafka_topic: str = ""
     kafka_group_id: str = ""
     redis_url: str = "redis://redis:6379"
-    green_api_token: str = ""
+    green_api_token: str = "cdfg87ma0zx67200w46myd"
     waba_token: str = ""
     waba_api_url: str = "https://waba-sandbox.360dialog.io/v1"
     tg_api_id: str = ""
@@ -103,16 +103,16 @@ class Settings(BaseSettings):
     s3_access_key: str = ""
     s3_secret_key: str = ""
     s3_secure: bool = False
-    s3_bucket: str = "dovechat-media"
+    s3_bucket: str = "dchat-media"
     s3_bt_bucket: str = "storage"
     s3_external_url: str = "http://localhost:9000/"
     s3_internal_url: str = "http://minio:9000/"
 
     VK_OAUTH_CLIENT_ID: str = ""
     VK_OAUTH_CLIENT_SECRET: str = ""
-    VK_OAUTH_REDIRECT_URI: str = "https://tg.dove-chat.pro/dev/crm/api/v1/vk/oauth/callback"
+    VK_OAUTH_REDIRECT_URI: str = "https://dchat.runs-at.dev/dev/crm/api/v1/vk/oauth/callback"
     VK_OAUTH_SCOPE: str = "groups,manage"
-    VK_OAUTH_RESULT_URL: str = "https://tg.dove-chat.pro/dev/lc/vk-oauth-result"
+    VK_OAUTH_RESULT_URL: str = "https://dchat.runs-at.dev/dev/lc/vk-oauth-result"
     VK_TEMP_GROUP_ID: str = ""
     VK_TEMP_TOKEN: str = ""
     VK_TEMP_SECRET_KEY: str = ""
@@ -131,16 +131,16 @@ class Settings(BaseSettings):
     ]
 
     BITRIX_CONNECTOR_NAMES: dict = {
-        "dovechat_telegram_bot": "DoveChat TgBot",
-        "dovechat_telegram_user": "DoveChat TgUser",
-        "dovechat_vk": "DoveChat VK",
-        "dovechat_whatsapp_green": "DoveChat WA",
-        "dovechat_waba": "DoveChat WABA",
+        "dchat_telegram_bot": "DChat TgBot",
+        "dchat_telegram_user": "DChat TgUser",
+        "dchat_vk": "DChat VK",
+        "dchat_whatsapp_green": "DChat WA",
+        "dchat_waba": "DChat WABA",
     }
 
     TOPICS: list = [k + "_outgoing" for k in CHANNELS]
-    BITRIX_CONNECTOR_MAP: dict = {k: "dovechat_" + k for k in CHANNELS}
-    BITRIX_CONNECTOR_CHANNEL_MAP: dict = {"dovechat_" + k: k for k in CHANNELS}
+    BITRIX_CONNECTOR_MAP: dict = {k: "dchat_" + k for k in CHANNELS}
+    BITRIX_CONNECTOR_CHANNEL_MAP: dict = {"dchat_" + k: k for k in CHANNELS}
     CHANNEL_HANDLERS: dict = {k: "create_msg_" + k for k in CHANNELS}
 
     # AML

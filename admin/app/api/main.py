@@ -15,7 +15,7 @@ log = logging.getLogger("uvicorn.error")
 from api.app_start import start
 
 app = start(
-    title="DoveChat Admin Service",
+    title="DChat Admin Service",
     description="Admin WebSocket and REST API for real-time messaging",
     server_prefix="/admin",
 )

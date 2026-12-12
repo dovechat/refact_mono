@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 from api.app_start import start
 
 app = start(
-    title="DoveChat Chat Service", description="Management of REST API for real-time messaging"
+    title="DChat Chat Service", description="Management of REST API for real-time messaging"
 )
 
 from fastapi.middleware.cors import CORSMiddleware

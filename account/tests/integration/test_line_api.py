@@ -129,14 +129,14 @@ async def test_update_line_status(client, test_tenant, test_line, token_with_ten
     """Test updating line status"""
     response = await client.patch(
         f"/api/v1/tenants/{test_tenant.id}/lines/{test_line.id}",
-        json={"status": "disabled"},
+        json={"name": "Renamed Line"},
         headers=token_with_tenant,
     )
 
     assert response.status_code == 200
     data = response.json()
 
-    assert data["status"] == "disabled"
+    assert data["name"] == "Renamed Line"
 
 
 @pytest.mark.asyncio

@@ -12,10 +12,10 @@ from airflow import DAG
 
 log = logging.getLogger(__name__)
 
-DUMP_DIR = "/opt/dovechat/dumps"
-MEDIA_DIR = "/opt/dovechat/media_backup"
+DUMP_DIR = "/opt/dchat/dumps"
+MEDIA_DIR = "/opt/dchat/media_backup"
 BUCKET_NAME = "dumps"
-MEDIA_BUCKET = "dovechat-media"
+MEDIA_BUCKET = "dchat-media"
 
 
 def _get_minio_client() -> Minio:
@@ -117,7 +117,7 @@ def cleanup_old_media(**context) -> None:
 
 
 default_args = {
-    "owner": "dovechat",
+    "owner": "dchat",
     "retries": 2,
     "retry_delay": timedelta(minutes=5),
 }

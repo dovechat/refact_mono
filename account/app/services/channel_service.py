@@ -365,6 +365,9 @@ class ChannelAccountService:
                 resp = await client.get(
                     f"https://api.green-api.com/waInstance{id_instance}/getWaSettings/{token}"
                 )
+                if not resp.is_success:
+                    log.error(f"Green getWaSettings wrong status code: {resp.status_code}")
+                    break                
                 settings = resp.json()
                 phone_raw = settings.get("phone")
                 if phone_raw:

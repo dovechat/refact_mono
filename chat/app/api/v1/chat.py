@@ -14,6 +14,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from dishka.integrations.fastapi import FromDishka, inject
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
@@ -341,12 +342,14 @@ async def set_conversation_status(
 
 
 @router.get("/conversations", response_model=List[ConversationListResponse])
-async def list_conversations(
+@inject
+async def list_chats(
+    chat_service: FromDishka[ChatService],
     line_id: uuid.UUID | None = None,
     channel_type: str | None = None,
     is_closed: bool | None = None,
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
+    # chat_service: ChatService = Depends(get_chat_service),
 ):
     try:
         return await chat_service.get_conversations_filtered(

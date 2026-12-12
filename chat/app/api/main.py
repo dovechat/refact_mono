@@ -9,12 +9,14 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from dishka.integrations.fastapi import setup_dishka
 
 from api.lines import line_router
 from api.tenant import tenant_router
 from app.consumers.green_whatsapp import GreenWhatsAppListener
 from app.consumers.vk import VkListener
 from app.consumers.waba import WabaListener
+from app.core.di import container
 from app.core.kafka_producer import kafka_producer
 from app.core.redis_subscriber import redis_subscriber
 from core.config import settings
@@ -53,11 +55,13 @@ async def lifespan(app):
 
 
 app = start(
-    title="DoveChat Chat Service",
+    title="DChat Chat Service",
     description="Chat WebSocket and REST API for real-time messaging",
     server_prefix="/api",
     lifespan=lifespan,
 )
+
+setup_dishka(container, app)
 
 # CORS-origins задаются ТОЛЬКО через окружение (BACKEND_CORS_ORIGINS, через запятую).
 # Доменов в коде нет: внешний вход (API gateway / reverse proxy) задаёт их у себя,

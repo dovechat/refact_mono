@@ -3,6 +3,7 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
+from core.config import settings
 from repo.line_repo import ChannelAccountRepository
 
 
@@ -125,7 +126,11 @@ async def test_whatsapp_green_webhook_qr_scanned(
 
     # 2. Отправляем вебхук о сканировании QR
     webhook_payload = {"typeWebhook": "qrScanned", "instanceData": {}}
-    response = await client.post(f"/api/v1/webhooks/whatsapp/green/{line_id}", json=webhook_payload)
+    response = await client.post(
+        f"/api/v1/webhooks/whatsapp/green/{line_id}",
+        json=webhook_payload,
+        headers={"Authorization": f"Bearer {settings.green_api_token}"},
+    )
 
     assert response.status_code == 200
 

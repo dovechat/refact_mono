@@ -29,7 +29,7 @@ CRM_ENABLED = os.getenv("CRM_ENABLED", "false").strip().lower() in (
 )
 
 DEFAULT_ARGS = {
-    "owner": "dovechat",
+    "owner": "dchat",
     "retries": 3,
     "retry_delay": timedelta(minutes=2),
     "retry_exponential_backoff": True,
@@ -153,7 +153,7 @@ with DAG(
     start_date=datetime(2025, 1, 1),
     catchup=False,
     default_args=DEFAULT_ARGS,
-    tags=["vk", "dovechat"],
+    tags=["vk", "dchat"],
 ) as dag:
     sync_deletes = PythonOperator(
         task_id="vk_delete_sync",

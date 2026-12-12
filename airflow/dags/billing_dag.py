@@ -26,7 +26,7 @@ from services.billing_service import BillingService
 log = logging.getLogger("airflow.task")
 
 DEFAULT_ARGS = {
-    "owner": "dovechat",
+    "owner": "dchat",
     "retries": 3,
     "retry_delay": timedelta(minutes=5),
     "retry_exponential_backoff": True,
@@ -67,7 +67,7 @@ with DAG(
     start_date=datetime(2025, 1, 1),
     catchup=False,
     default_args=DEFAULT_ARGS,
-    tags=["billing", "dovechat"],
+    tags=["billing", "dchat"],
 ) as dag:
     charge = PythonOperator(
         task_id="charge_active_lines",

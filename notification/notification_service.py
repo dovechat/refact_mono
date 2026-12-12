@@ -104,7 +104,7 @@ class NotificationService:
     def _send_email(self, target: str, message: str) -> bool:
         body = f"<p>{html.escape(message)}</p>"
         msg = self._email._create_message(
-            subject="DoveChat уведомление",
+            subject="DChat уведомление",
             html=body,
             to_email=target,
         )

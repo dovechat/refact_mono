@@ -34,7 +34,7 @@ TRIAL_DAYS = 2
 ERR = "\n\n !!! --- ERROR --- !!! airflow/dags/trial_expire_dag.py"
 
 DEFAULT_ARGS = {
-    "owner": "dovechat",
+    "owner": "dchat",
     "retries": 3,
     "retry_delay": timedelta(minutes=2),
     "retry_exponential_backoff": True,
@@ -163,7 +163,7 @@ with DAG(
     start_date=datetime(2025, 1, 1),
     catchup=False,
     default_args=DEFAULT_ARGS,
-    tags=["trial", "dovechat"],
+    tags=["trial", "dchat"],
 ) as dag:
     expire = PythonOperator(
         task_id="expire_trial_users",

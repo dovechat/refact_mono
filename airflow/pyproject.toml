@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "airflow-etl"
 version = "0.1.0"
-description = "Airflow DAGs for DoveChat"
+description = "Airflow DAGs for DChat"
 authors = ["Don <don@example.com>"]
 readme = ""
 packages = []
