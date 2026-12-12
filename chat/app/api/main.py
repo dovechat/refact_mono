@@ -52,6 +52,7 @@ async def lifespan(app):
             f"lifespan redis subscriber stop failed e={e}\n\n"
         )
     await kafka_producer.close()
+    await container.close()
 
 
 app = start(

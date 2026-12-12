@@ -3,10 +3,11 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from dishka import Provider, Scope, make_async_container
 from httpx import AsyncClient
 
 from app.api.main import app
-from app.api.v1.chat import get_chat_service
+from app.services.chat_service import ChatService
 from core.config import settings
 from core.dependencies import get_current_user
 
@@ -40,10 +41,14 @@ def mock_chat_service():
 
 @pytest.fixture
 def override_deps(mock_current_user, mock_chat_service):
+    provider = Provider(scope=Scope.REQUEST)
+    provider.provide(lambda: mock_chat_service, provides=ChatService)
+    original_container = app.state.dishka_container
+    app.state.dishka_container = make_async_container(provider)
     app.dependency_overrides[get_current_user] = lambda: mock_current_user
-    app.dependency_overrides[get_chat_service] = lambda: mock_chat_service
     yield mock_current_user, mock_chat_service
     app.dependency_overrides.clear()
+    app.state.dishka_container = original_container
 
 
 class TestChatIntegration:

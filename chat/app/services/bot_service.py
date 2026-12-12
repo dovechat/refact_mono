@@ -23,15 +23,25 @@ log = logging.getLogger("uvicorn.error")
 
 
 class BotService:
-    def __init__(self, db: AsyncSession):
+    def __init__(
+        self,
+        db: AsyncSession,
+        channel_repo: ChannelAccountRepository,
+        line_repo: LineRepository,
+        conv_repo: ChatRepository,
+        msg_repo: MessageRepository,
+        media_repo: MediaRepository,
+        membership_repo: MembershipRepository,
+        storage: StorageService,
+    ):
         self.db = db
-        self.channel_repo = ChannelAccountRepository(db)
-        self.line_repo = LineRepository(db)
-        self.conv_repo = ChatRepository(db)
-        self.msg_repo = MessageRepository(db)
-        self.media_repo = MediaRepository(db)
-        self.membership_repo = MembershipRepository(db)
-        self.storage = StorageService()
+        self.channel_repo = channel_repo
+        self.line_repo = line_repo
+        self.conv_repo = conv_repo
+        self.msg_repo = msg_repo
+        self.media_repo = media_repo
+        self.membership_repo = membership_repo
+        self.storage = storage
 
     async def _handle_edited_message(self, line_id: uuid.UUID, line, edited: dict):
         chat = edited.get("chat", {})

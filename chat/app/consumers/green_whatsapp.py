@@ -11,7 +11,7 @@ from app.core.green_token import green_webhook_token
 from app.repositories.message_repo import MessageRepository
 from app.services.websocket_manager import manager
 from core.config import settings
-from core.database import get_session
+from app.core import di
 from notification.notification_caller import notify_connection_error
 from repo.line_repo import ChannelAccountRepository
 
@@ -139,8 +139,9 @@ class GreenWhatsAppListener:
         #    return
 
         if event_type == "incomingMessageReceived":
-            async with get_session() as db:
-                chat_service = ChatService(db)
+            async with di.container() as rc:
+                db = await rc.get(AsyncSession)
+                chat_service = await rc.get(ChatService)
                 await self._handle_incoming_message(line_id, payload, chat_service, db)
         elif event_type == "outgoingMessageStatus":
             await self._handle_message_status(line_id, payload)
@@ -306,8 +307,8 @@ class GreenWhatsAppListener:
             log.warning(f"Missing fields in message status: {payload}")
             return
 
-        async with get_session() as db:
-            chat_repo = MessageRepository(db)
+        async with di.container() as rc:
+            chat_repo = await rc.get(MessageRepository)
             msg = await chat_repo.get_message_by_channel_msg_id(external_id)
             if status == "failed":
                 status = "error"
@@ -334,9 +335,10 @@ class GreenWhatsAppListener:
         else:
             return
 
-        async with get_session() as db:
+        async with di.container() as rc:
+            db = await rc.get(AsyncSession)
             try:
-                repo = ChannelAccountRepository(db)
+                repo = await rc.get(ChannelAccountRepository)
                 await repo.update_connection_status(
                     line_id=line_id,
                     status=conn_status,

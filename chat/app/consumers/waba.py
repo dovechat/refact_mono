@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from app.repositories.message_repo import MessageRepository
 from app.services.websocket_manager import manager
 from core.config import settings
-from core.database import get_session
+from app.core import di
 from core.metrics import webhook_errors_total, webhook_processing_seconds
 from core.redis import rdb
 from infra.crypto import decrypt
@@ -131,8 +131,8 @@ class WabaListener:
                 value = changes.get("value", {})
 
                 if "messages" in value:
-                    async with get_session() as db:
-                        chat_service = ChatService(db)
+                    async with di.container() as rc:
+                        chat_service = await rc.get(ChatService)
                         await self._handle_incoming_message(line_id, value, chat_service, token)
 
                 elif "statuses" in value:
@@ -287,8 +287,8 @@ class WabaListener:
                 continue
             await rdb.set(dedup_key, "1", ex=300)
 
-            async with get_session() as db:
-                msg_repo = MessageRepository(db)
+            async with di.container() as rc:
+                msg_repo = await rc.get(MessageRepository)
                 msg = await msg_repo.get_message_by_channel_msg_id(msg_id)
                 if msg:
                     await msg_repo.set_message_status(msg.id, status)
@@ -305,8 +305,8 @@ class WabaListener:
 
     async def _get_connection(self, line_id: str) -> WabaConnection:
         if line_id not in self.connections:
-            async with get_session() as db:
-                repo = ChannelAccountRepository(db)
+            async with di.container() as rc:
+                repo = await rc.get(ChannelAccountRepository)
                 account = await repo.get_by_line(uuid.UUID(line_id))
                 if not account:
                     raise ValueError(f"No channel account for line {line_id}")

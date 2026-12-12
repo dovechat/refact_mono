@@ -11,7 +11,7 @@ from app.core.kafka_producer import BOT_INCOMING_TOPIC
 from app.core.log_filter import install_log_masking
 from app.services.bot_service import BotService
 from core.config import settings
-from core.database import get_session
+from app.core import di
 
 log = logging.getLogger(__name__)
 
@@ -21,8 +21,8 @@ async def process_with_retries(event_data: dict) -> tuple[bool, Exception | None
     last_error: Exception | None = None
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            async with get_session() as db:
-                await BotService(db).process_update(
+            async with di.container() as rc:
+                await (await rc.get(BotService)).process_update(
                     UUID(event_data["line_id"]), event_data["update"]
                 )
             return True, None

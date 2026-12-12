@@ -10,10 +10,15 @@ from models.messages import MessageDirection, MessageStatus
 
 
 class WebSocketService:
-    def __init__(self, db: AsyncSession):
+    def __init__(
+        self,
+        db: AsyncSession,
+        chat_repo: ChatRepository,
+        msg_repo: MessageRepository,
+    ):
         self.db = db
-        self.chat_repo = ChatRepository(db)
-        self.msg_repo = MessageRepository(db)
+        self.chat_repo = chat_repo
+        self.msg_repo = msg_repo
         self.subscriptions: Dict[uuid.UUID, List[uuid.UUID]] = {}  # conversation_id -> [user_id]
 
     async def subscribe_to_conversation(

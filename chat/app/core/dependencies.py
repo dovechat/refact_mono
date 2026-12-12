@@ -1,42 +1,9 @@
 import secrets
 
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import HTTPException, Security, status
 from fastapi.security import APIKeyHeader
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.chat_repo import ChatRepository
-from app.services.chat_service import ChatService
-
-# from app.services.message_service import MessageService
-from app.services.status import StatusService
-from app.services.webhook_service import WebhookService
-from app.services.websocket_service import WebSocketService
 from core.config import settings
-from core.database import get_db
-
-
-async def get_chat_repo(db: AsyncSession = Depends(get_db)) -> ChatRepository:
-    return ChatRepository(db)
-
-
-async def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
-    return ChatService(db)
-
-
-async def get_websocket_service(db: AsyncSession = Depends(get_db)) -> WebSocketService:
-    return WebSocketService(db)
-
-
-# async def get_message_service(db: AsyncSession = Depends(get_db)) -> MessageService:
-#    return MessageService(db)
-
-
-async def get_webhook_service(db: AsyncSession = Depends(get_db)) -> WebhookService:
-    return WebhookService(db)
-
-
-async def get_status_service(db: AsyncSession = Depends(get_db)) -> StatusService:
-    return StatusService(db)
 
 
 internal_token_scheme = APIKeyHeader(name="X-Internal-Token", auto_error=False)

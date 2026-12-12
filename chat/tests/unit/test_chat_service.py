@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+
+from tests.service_factories import make_chat_service
 from fastapi import HTTPException
 
 from app.schemas.chat_schemas import MessageCreate
@@ -42,7 +44,7 @@ def channel_acc():
 
 @pytest.fixture
 def chat_service(mock_db):
-    return ChatService(mock_db)
+    return make_chat_service(mock_db)
 
 
 @pytest.fixture

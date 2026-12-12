@@ -40,15 +40,25 @@ log = logging.getLogger("uvicorn.error")
 
 
 class ChatService:
-    def __init__(self, db: AsyncSession):
+    def __init__(
+        self,
+        db: AsyncSession,
+        ch_acc_repo: ChannelAccountRepository,
+        conv_repo: ChatRepository,
+        msg_repo: MessageRepository,
+        tenant_repo: TenantRepository,
+        media_repo: MediaRepository,
+        line_repo: LineRepository,
+        storage: StorageService,
+    ):
         self.db = db
-        self.ch_acc_repo = ChannelAccountRepository(db)
-        self.conv_repo = ChatRepository(db)
-        self.msg_repo = MessageRepository(db)
-        self.tenant_repo = TenantRepository(db)
-        self.media_repo = MediaRepository(db)
-        self.line_repo = LineRepository(db)
-        self.storage = StorageService()
+        self.ch_acc_repo = ch_acc_repo
+        self.conv_repo = conv_repo
+        self.msg_repo = msg_repo
+        self.tenant_repo = tenant_repo
+        self.media_repo = media_repo
+        self.line_repo = line_repo
+        self.storage = storage
 
     async def _user_tenant_ids(self, user_id: uuid.UUID) -> List[uuid.UUID]:
         """ID тенантов, к которым у пользователя есть membership."""

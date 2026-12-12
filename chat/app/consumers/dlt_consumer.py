@@ -10,7 +10,7 @@ from app.schemas.chat_schemas import MessageCreate
 from app.services.chat_service import ChatService
 from app.services.crm_client import get_crm_client
 from core.config import settings
-from core.database import get_session
+from app.core import di
 from models.messages import MessageDirection, MessageStatus
 from schemas.auth_schemas import UserContext
 
@@ -88,8 +88,8 @@ async def start_dlt_consumer():
             log.info(f"DLT retry attempt={attempt} conversation_id={conv_id}")
             try:
                 # новая сессия на каждую попытку
-                async with get_session() as db:
-                    chat_service = ChatService(db)
+                async with di.container() as rc:
+                    chat_service = await rc.get(ChatService)
                     if message.topic == INCOMING_DLT_TOPIC:
                         await process_dlt_incoming(event_data, chat_service)
                     else:

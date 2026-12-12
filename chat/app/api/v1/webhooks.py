@@ -2,10 +2,10 @@ import logging
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from dishka.integrations.fastapi import FromDishka, inject
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from app.core.dependencies import get_webhook_service
 from app.core.green_token import green_webhook_token
 from app.services.webhook_service import WebhookService
 
@@ -27,10 +27,11 @@ def _extract_token(request: Request) -> str:
 
 
 @router.post("/whatsapp/green/{line_id}")
+@inject
 async def whatsapp_green_webhook(
+    service: FromDishka[WebhookService],
     request: Request,
     line_id: uuid.UUID,
-    service: WebhookService = Depends(get_webhook_service),
 ):
     payload = await request.json()
 
@@ -83,8 +84,11 @@ async def waba_webhook(line_id: uuid.UUID, token: str, request: Request):
 
 
 @router.post("/vk/{line_id}")
+@inject
 async def vk_webhook(
-    line_id: uuid.UUID, request: Request, service: WebhookService = Depends(get_webhook_service)
+    service: FromDishka[WebhookService],
+    line_id: uuid.UUID,
+    request: Request,
 ):
     """Receive webhook for VK line"""
     payload = await request.json()

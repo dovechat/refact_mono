@@ -2,6 +2,8 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+
+from tests.service_factories import make_line_service
 from fastapi import HTTPException
 
 from app.services.line_service import LineService
@@ -9,7 +11,7 @@ from app.services.line_service import LineService
 
 def make_service():
     db = MagicMock()
-    service = LineService(db)
+    service = make_line_service(db)
     service.permission_repo = AsyncMock()
     service.line_repo = AsyncMock()
     service.channel_repo = AsyncMock()

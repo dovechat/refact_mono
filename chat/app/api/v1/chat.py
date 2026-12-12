@@ -16,13 +16,10 @@ from fastapi import (
 )
 from dishka.integrations.fastapi import FromDishka, inject
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
 from app.core.crm_flag import require_crm_enabled
 from app.core.dependencies import (
-    get_chat_service,
-    get_status_service,
     require_internal_token,
 )
 from app.core.kafka_producer import MAX_FILE_SIZE, kafka_producer
@@ -43,7 +40,6 @@ from app.services.bot_service import BotService
 from app.services.chat_service import ChatService
 from app.services.line_service import LineService
 from app.services.status import StatusService
-from core.database import get_db
 from core.dependencies import get_current_user
 from models.messages import MessageDirection
 from schemas.auth_schemas import UserContext
@@ -51,14 +47,6 @@ from schemas.auth_schemas import UserContext
 log = logging.getLogger("uvicorn.error")
 
 router = APIRouter(tags=["Chat"])
-
-
-def get_bot_service(db: AsyncSession = Depends(get_db)) -> BotService:
-    return BotService(db)
-
-
-def get_line_service(db: AsyncSession = Depends(get_db)) -> LineService:
-    return LineService(db)
 
 
 async def _enqueue_outgoing(
@@ -178,13 +166,14 @@ async def _crm_message_target(chat_service: ChatService, message_id: int):
         Depends(require_internal_token),
     ],
 )
+@inject
 async def crm_outgoing(
+    chat_service: FromDishka[ChatService],
     data: str = Form(...),
     channel_type: str = Form(...),
     user_id: uuid.UUID = Form(...),
     user_email: str = Form(...),
     files: list[UploadFile] = File(default=[]),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     current_user = UserContext(id=user_id, email=user_email, role="user", member="owner")
     msg = MessageCreate.model_validate_json(data)
@@ -200,11 +189,12 @@ async def crm_outgoing(
         Depends(require_internal_token),
     ],
 )
+@inject
 async def crm_delete(
+    chat_service: FromDishka[ChatService],
     message_id: int = Form(...),
     user_id: uuid.UUID = Form(...),
     user_email: str = Form(...),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     current_user = UserContext(id=user_id, email=user_email, role="user", member="owner")
     line_id, phone, channel_type = await _crm_message_target(chat_service, message_id)
@@ -219,12 +209,13 @@ async def crm_delete(
         Depends(require_internal_token),
     ],
 )
+@inject
 async def crm_edit(
+    chat_service: FromDishka[ChatService],
     message_id: int = Form(...),
     text: str = Form(...),
     user_id: uuid.UUID = Form(...),
     user_email: str = Form(...),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     current_user = UserContext(id=user_id, email=user_email, role="user", member="owner")
     line_id, phone, channel_type = await _crm_message_target(chat_service, message_id)
@@ -235,11 +226,12 @@ async def crm_edit(
 
 
 @router.post("/messages/tgbot", response_model=MessageResponse)
+@inject
 async def create_message_tgbot(
+    chat_service: FromDishka[ChatService],
     data: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     return await _enqueue_outgoing(
         "telegram_bot", MessageCreate.model_validate_json(data), files, current_user, chat_service
@@ -247,22 +239,24 @@ async def create_message_tgbot(
 
 
 @router.post("/messages/tguser", response_model=MessageResponse)
+@inject
 async def create_message_tguser(
+    chat_service: FromDishka[ChatService],
     data: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     data_ = MessageCreate.model_validate_json(data)
     return await _enqueue_outgoing("telegram_user", data_, files, current_user, chat_service)
 
 
 @router.post("/messages/whatsapp/green", response_model=MessageResponse)
+@inject
 async def create_message_whatsapp_green(
+    chat_service: FromDishka[ChatService],
     data: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     return await _enqueue_outgoing(
         "whatsapp_green", MessageCreate.model_validate_json(data), files, current_user, chat_service
@@ -270,11 +264,12 @@ async def create_message_whatsapp_green(
 
 
 @router.post("/messages/waba", response_model=MessageResponse)
+@inject
 async def create_message_waba(
+    chat_service: FromDishka[ChatService],
     data: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     return await _enqueue_outgoing(
         "waba", MessageCreate.model_validate_json(data), files, current_user, chat_service
@@ -282,13 +277,14 @@ async def create_message_waba(
 
 
 @router.post("/messages/waba/template", response_model=MessageResponse)
+@inject
 async def create_message_waba_template(
+    chat_service: FromDishka[ChatService],
     conversation_id: uuid.UUID = Form(...),
     template_name: str = Form(...),
     language: str = Form(default="ru"),
     components: str = Form(default="[]"),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     try:
         parsed_components = json.loads(components)
@@ -316,11 +312,12 @@ async def create_message_waba_template(
 
 
 @router.post("/messages/vk", response_model=MessageResponse)
+@inject
 async def create_message_vk(
+    chat_service: FromDishka[ChatService],
     data: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     return await _enqueue_outgoing(
         "vk", MessageCreate.model_validate_json(data), files, current_user, chat_service
@@ -328,11 +325,12 @@ async def create_message_vk(
 
 
 @router.patch("/conversations/{conversation_id}/status")
+@inject
 async def set_conversation_status(
     conversation_id: uuid.UUID,
     body: ConversationCloseRequest,
+    chat_service: FromDishka[ChatService],
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     return await chat_service.close_or_open_conversation(
         conversation_id=conversation_id,
@@ -349,7 +347,6 @@ async def list_chats(
     channel_type: str | None = None,
     is_closed: bool | None = None,
     current_user: UserContext = Depends(get_current_user),
-    # chat_service: ChatService = Depends(get_chat_service),
 ):
     try:
         return await chat_service.get_conversations_filtered(
@@ -364,10 +361,11 @@ async def list_chats(
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationResponse)
+@inject
 async def get_conversation(
     conversation_id: uuid.UUID,
+    chat_service: FromDishka[ChatService],
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     """Get conversation details and messages"""
     conversation = await chat_service.get_conversation(
@@ -381,10 +379,11 @@ async def get_conversation(
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=List[MessageResponse])
+@inject
 async def get_messages(
     conversation_id: uuid.UUID,
+    chat_service: FromDishka[ChatService],
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=1000),
 ):
@@ -400,10 +399,11 @@ async def get_messages(
 
 
 @router.post("/conversations", response_model=ConversationResponse)
+@inject
 async def create_conversation(
     data: ConversationCreate,
+    chat_service: FromDishka[ChatService],
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     """Create new conversation"""
     return await chat_service.create_conversation(
@@ -414,27 +414,30 @@ async def create_conversation(
 
 
 @router.post("/bot/webhook/{line_id}")
+@inject
 async def telegram_bot_webhook(
-    line_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)
+    bot_service: FromDishka[BotService],
+    line_id: uuid.UUID,
+    request: Request,
 ):
-    bot_service = BotService(db)
     data = await request.json()
     return await bot_service.handle_webhook(line_id, data, request)
 
 
 @router.get("/metrics", dependencies=[Depends(require_internal_token)])
+@inject
 async def metrics(
-    status_service: StatusService = Depends(get_status_service),
+    status_service: FromDishka[StatusService],
 ):
     await status_service.check_all()
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @router.get("/lines", response_model=List[LineResponse])
+@inject
 async def get_my_lines(
+    line_service: FromDishka[LineService],
     current_user: UserContext = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-    line_service: LineService = Depends(get_line_service),
 ):
     return await line_service.get_user_lines(
         user_id=current_user.id, role=current_user.role, tenant_id=current_user.tenant_id
@@ -442,10 +445,11 @@ async def get_my_lines(
 
 
 @router.get("/lines/{line_id}/channels", response_model=List[LineResponse])
+@inject
 async def get_line_channels(
     line_id: uuid.UUID,
+    line_service: FromDishka[LineService],
     current_user: UserContext = Depends(get_current_user),
-    line_service: LineService = Depends(get_line_service),
 ):
     return await line_service.get_line_channels(
         line_id,
@@ -456,19 +460,21 @@ async def get_line_channels(
 
 
 @router.get("/lines-with-channels", response_model=List[LineWithChannelsResponse])
+@inject
 async def get_lines_with_channels(
+    chat_service: FromDishka[ChatService],
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     return await chat_service.get_lines_with_available_channels(user_id=current_user.id)
 
 
 @router.post("/upload")
+@inject
 async def upload_file(
     media_id: uuid.UUID,
+    chat_service: FromDishka[ChatService],
     file: UploadFile = File(...),
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     """Upload file to S3"""
     if file.size is not None and file.size > MAX_FILE_SIZE:
@@ -485,9 +491,10 @@ async def upload_file(
         Depends(require_internal_token),
     ],
 )
+@inject
 async def crm_incoming(
     data: CrmMessageIn,
-    chat_service: ChatService = Depends(get_chat_service),
+    chat_service: FromDishka[ChatService],
 ):
     return await chat_service.save_crm_incoming(data)
 
@@ -499,30 +506,33 @@ async def crm_incoming(
         Depends(require_internal_token),
     ],
 )
+@inject
 async def crm_robot_send(
     request: Request,
     data: CrmMessageOut,
-    chat_service: ChatService = Depends(get_chat_service),
+    chat_service: FromDishka[ChatService],
 ):
     return await chat_service.robot_send(data)
 
 
 @router.patch("/messages/{message_id}", response_model=MessageResponse)
+@inject
 async def edit_message(
     message_id: int,
     data: MessageEditRequest,
+    chat_service: FromDishka[ChatService],
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     return await _enqueue_edit(message_id, data, current_user, chat_service)
 
 
 @router.delete("/messages/{message_id}")
+@inject
 async def delete_message(
     message_id: int,
     request: Request,
+    chat_service: FromDishka[ChatService],
     current_user: UserContext = Depends(get_current_user),
-    chat_service: ChatService = Depends(get_chat_service),
 ):
     await _enqueue_delete(message_id, current_user, chat_service)
     return {"ok": True}

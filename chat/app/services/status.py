@@ -10,15 +10,21 @@ log = logging.getLogger("uvicorn.error")
 
 
 class StatusService:
-    def __init__(self, db: AsyncSession):
+    def __init__(
+        self,
+        db: AsyncSession,
+        channel_repo: ChannelAccountRepository,
+        bot_service: BotService,
+    ):
         self.db = db
-        self.channel_repo = ChannelAccountRepository(db)
+        self.channel_repo = channel_repo
+        self.bot_service = bot_service
 
     async def check_all(self) -> None:
         accounts = await self.channel_repo.get_one_per_channel_type()
         for acc in accounts:
             if acc.channel_type.value == "telegram_bot":
-                is_up = await BotService(self.db).check_alive(acc)
+                is_up = await self.bot_service.check_alive(acc)
                 provider_status.labels(channel_type="telegram_bot").set(1 if is_up else 0)
             elif acc.channel_type.value == "telegram_user":
                 is_up = await self.check_platform_alive()

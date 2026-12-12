@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.message_repo import MessageRepository
 from app.services.crm_client import get_crm_client
 from app.services.websocket_manager import manager
-from core.database import get_session
+from app.core import di
 from core.redis import rdb
 from infra.crypto import decrypt
 from models.lines import ChannelType
@@ -249,21 +249,24 @@ class VkListener:
         event_type = payload.get("type")
 
         if event_type == "message_new":
-            async with get_session() as db:
-                chat_service = ChatService(db)
+            async with di.container() as rc:
+                db = await rc.get(AsyncSession)
+                chat_service = await rc.get(ChatService)
                 return await self._handle_incoming_message(line_id, payload, chat_service, db)
         elif event_type == "message_reply":
             from_id = payload.get("object", {}).get("from_id", 0)
             if from_id > 0:
-                async with get_session() as db:
-                    chat_service = ChatService(db)
+                async with di.container() as rc:
+                    db = await rc.get(AsyncSession)
+                    chat_service = await rc.get(ChatService)
                     return await self._handle_incoming_message(line_id, payload, chat_service, db)
             return await self.vk_handle_reply(line_id, payload)
         elif event_type == "confirmation":
             return await self.vk_confirm(line_id)
         elif event_type == "message_edit":
-            async with get_session() as db:
-                chat_service = ChatService(db)
+            async with di.container() as rc:
+                db = await rc.get(AsyncSession)
+                chat_service = await rc.get(ChatService)
                 return await self._handle_edited_message(line_id, payload, chat_service, db)
         elif event_type == "message_delete":
             await self._handle_deleted_message(line_id, payload)
@@ -290,9 +293,10 @@ class VkListener:
             message_ids = [message_ids]
         peer_id = obj.get("peer_id")
 
-        async with get_session() as db:
-            chat_service = ChatService(db)
-            msg_repo = MessageRepository(db)
+        async with di.container() as rc:
+            db = await rc.get(AsyncSession)
+            chat_service = await rc.get(ChatService)
+            msg_repo = await rc.get(MessageRepository)
             log.info(
                 f"VK delete event peer_id={peer_id} line_id={line_id} message_ids={message_ids}"
             )
@@ -327,11 +331,11 @@ class VkListener:
         phone = str(from_id)
         channel_msg_id = str((msg.get("message") or {}).get("conversation_message_id") or "")
 
-        async with get_session() as db:
-            conv_repo = ConversationRepository(db)
+        async with di.container() as rc:
+            conv_repo = await rc.get(ConversationRepository)
             conv = await conv_repo.get_by_line_and_crm(line_id, "vk")
 
-            msg_repo = MessageRepository(db)
+            msg_repo = await rc.get(MessageRepository)
             message = None
             try:
                 if raw_random_id is not None:
@@ -366,22 +370,22 @@ class VkListener:
 
     async def vk_confirm(self, line_id: uuid.UUID) -> str:
         creds = await self._get_creds(line_id)
-        async with get_session() as db:
-            channel_repo = ChannelAccountRepository(db)
+        async with di.container() as rc:
+            channel_repo = await rc.get(ChannelAccountRepository)
             await channel_repo.update_connection_status(
                 line_id=line_id,
                 status="connected",
                 channel_type=ChannelType.vk,
             )
             # Обновляем connection_state в lines
-            line_repo = LineRepository(db)
+            line_repo = await rc.get(LineRepository)
             await line_repo.update_connection_state(line_id=line_id, state={"status": "connected"})
         log.info(f"Line {line_id} connected via VK")
         return creds["confirmation_code"]
 
     async def _get_creds(self, line_id: uuid.UUID) -> dict:
-        async with get_session() as db:
-            repo = ChannelAccountRepository(db)
+        async with di.container() as rc:
+            repo = await rc.get(ChannelAccountRepository)
             account = await repo.get_by_line_and_type(line_id, "vk")
             if not account:
                 raise ValueError(f"No VK channel account for line {line_id}")

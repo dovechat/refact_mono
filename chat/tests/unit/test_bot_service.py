@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+from tests.service_factories import make_bot_service
 from fastapi import HTTPException
 
 from app.services.bot_service import BotService
@@ -14,7 +16,7 @@ def make_service():
     db.get = AsyncMock()
     db.commit = AsyncMock()
     db.flush = AsyncMock()
-    service = BotService(db)
+    service = make_bot_service(db)
     service.line_repo = AsyncMock()
     service.channel_repo = AsyncMock()
     service.conv_repo = AsyncMock()

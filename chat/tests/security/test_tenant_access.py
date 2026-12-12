@@ -11,6 +11,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+
+from tests.service_factories import make_chat_service, make_line_service
 from fastapi import HTTPException
 
 from app.services.chat_service import ChatService
@@ -20,7 +22,7 @@ from app.services.line_service import LineService
 @pytest.fixture
 def chat_service():
     db = MagicMock()
-    service = ChatService(db)
+    service = make_chat_service(db)
     service.conv_repo = AsyncMock()
     service.msg_repo = AsyncMock()
     service.line_repo = AsyncMock()
@@ -31,7 +33,7 @@ def chat_service():
 @pytest.fixture
 def line_service():
     db = MagicMock()
-    service = LineService(db)
+    service = make_line_service(db)
     service.line_repo = AsyncMock()
     service.channel_repo = AsyncMock()
     service.permission_repo = AsyncMock()

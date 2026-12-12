@@ -2,7 +2,6 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.chat_repo import ChatRepository
 from app.services.chat_service import ChatService
@@ -83,13 +82,20 @@ class WebhookHandlerFactory:
 
 
 class WebhookService:
-    def __init__(self, db: AsyncSession):
-        self.channel_repo = ChannelAccountRepository(db)
-        self.line_repo = LineRepository(db)
-        self.chat_repo = ChatRepository(db)
-        self.instance_repo = InstanceRepository(db)
+    def __init__(
+        self,
+        channel_repo: ChannelAccountRepository,
+        line_repo: LineRepository,
+        chat_repo: ChatRepository,
+        instance_repo: InstanceRepository,
+        chat_service: ChatService,
+    ):
+        self.channel_repo = channel_repo
+        self.line_repo = line_repo
+        self.chat_repo = chat_repo
+        self.instance_repo = instance_repo
         self.services = {
-            "chat_service": ChatService(db),
+            "chat_service": chat_service,
             "channel_repo": self.channel_repo,
         }
 

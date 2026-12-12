@@ -12,7 +12,7 @@ from app.services.chat_service import ChatService
 from app.services.crm_client import CrmClient, get_crm_client
 from app.services.websocket_manager import manager
 from core.config import settings
-from core.database import get_session
+from app.core import di
 
 log = logging.getLogger(__name__)
 
@@ -136,8 +136,8 @@ async def process_with_retries(
     last_error: Exception | None = None
     for attempt in range(1, max_retries + 1):
         try:
-            async with get_session() as db:
-                chat_service = ChatService(db)
+            async with di.container() as rc:
+                chat_service = await rc.get(ChatService)
                 await process_message(
                     event_data,
                     chat_service,

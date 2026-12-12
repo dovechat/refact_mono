@@ -4,13 +4,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from tests.service_factories import make_websocket_service
+
 from app.services.websocket_service import WebSocketService
 from models.messages import MessageDirection, MessageStatus
 
 
 def make_service():
     db = AsyncMock()
-    return WebSocketService(db), db
+    return make_websocket_service(db), db
 
 
 def make_result(conversation):

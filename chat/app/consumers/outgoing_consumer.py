@@ -11,7 +11,7 @@ from app.schemas.chat_schemas import MessageCreate
 from app.services.chat_service import ChatService
 from app.services.crm_client import CrmClient, get_crm_client
 from core.config import settings
-from core.database import get_session
+from app.core import di
 from models.messages import MessageDirection, MessageStatus
 from schemas.auth_schemas import UserContext
 
@@ -103,8 +103,8 @@ async def process_with_retries(
     last_error: Exception | None = None
     for attempt in range(1, max_retries + 1):
         try:
-            async with get_session() as db:
-                chat_service = ChatService(db)
+            async with di.container() as rc:
+                chat_service = await rc.get(ChatService)
                 await process_message(event_data, channel_type, chat_service, get_crm_client())
             return True, None
         except Exception as e:

@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from tests.service_factories import make_webhook_service
+
 from app.services.webhook_service import (
     IncomingMessageHandler,
     MessageStatusHandler,
@@ -15,7 +17,7 @@ from app.services.webhook_service import (
 
 def make_service():
     db = MagicMock()
-    service = WebhookService(db)
+    service = make_webhook_service(db)
     service.channel_repo = AsyncMock()
     service.line_repo = AsyncMock()
     service.chat_repo = AsyncMock()

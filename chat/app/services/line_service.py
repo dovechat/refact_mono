@@ -3,7 +3,6 @@ import uuid
 from typing import List
 
 from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.line_repo import LineRepository
 from app.repositories.permission_repo import PermissionRepository
@@ -13,10 +12,15 @@ log = logging.getLogger(__name__)
 
 
 class LineService:
-    def __init__(self, db: AsyncSession):
-        self.permission_repo = PermissionRepository(db)
-        self.line_repo = LineRepository(db)
-        self.channel_repo = ChannelAccountRepository(db)
+    def __init__(
+        self,
+        permission_repo: PermissionRepository,
+        line_repo: LineRepository,
+        channel_repo: ChannelAccountRepository,
+    ):
+        self.permission_repo = permission_repo
+        self.line_repo = line_repo
+        self.channel_repo = channel_repo
 
     async def get_user_lines(self, user_id: uuid.UUID, role: str, tenant_id: uuid.UUID) -> List:
         if role == "owner":
