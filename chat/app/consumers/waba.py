@@ -105,9 +105,9 @@ class WabaConnection:
 class WabaListener:
     """Слушатель вебхуков от 360dialog (Meta Cloud API)"""
 
-    def __init__(self):
+    def __init__(self, storage: StorageService):
         self.connections: Dict[str, WabaConnection] = {}
-        self.storage = StorageService()
+        self.storage = storage
         log.info("WabaListener initialized")
 
     from core.metrics import prometheus_metrics
@@ -133,7 +133,10 @@ class WabaListener:
                 if "messages" in value:
                     async with di.container() as rc:
                         chat_service = await rc.get(ChatService)
-                        await self._handle_incoming_message(line_id, value, chat_service, token)
+                        account_repo = await rc.get(ChannelAccountRepository)
+                        await self._handle_incoming_message(
+                            line_id, value, chat_service, account_repo, token
+                        )
 
                 elif "statuses" in value:
                     await self._handle_message_status(line_id, value)
@@ -171,12 +174,15 @@ class WabaListener:
             return resp.content
 
     async def _handle_incoming_message(
-        self, line_id: str, value: dict, chat_service: "ChatService", token: str
+        self,
+        line_id: str,
+        value: dict,
+        chat_service: "ChatService",
+        account_repo: ChannelAccountRepository,
+        token: str,
     ):
         with webhook_processing_seconds.labels(channel_type="waba", event_type="message").time():
-            db = chat_service.conv_repo.session
-            repo = ChannelAccountRepository(db)
-            account = await repo.get_by_line_and_type(uuid.UUID(line_id), "waba")
+            account = await account_repo.get_by_line_and_type(uuid.UUID(line_id), "waba")
             if not account:
                 raise ValueError(f"No channel account for line {line_id}")
             creds = decrypt(account.credentials_encrypted["encrypted_data"])

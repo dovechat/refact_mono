@@ -13,7 +13,8 @@ log = logging.getLogger(__name__)
 
 
 class VKSender(BaseSender):
-    def __init__(self):
+    def __init__(self, storage: StorageService):
+        self.storage = storage
         self.listener = None
         self.creds = None
         self.line_id = None
@@ -47,7 +48,7 @@ class VKSender(BaseSender):
         if data.media:
             attachments = []
             for m in data.media:
-                file_url = StorageService().presigned_url(m["id"])
+                file_url = self.storage.presigned_url(m["id"])
                 async with httpx.AsyncClient() as client:
                     resp = await client.get(file_url)
                     resp.raise_for_status()

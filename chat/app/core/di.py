@@ -17,6 +17,7 @@ from repo.line_repo import ChannelAccountRepository, LineRepository
 from repo.membership_repo import MembershipRepository
 from repo.message_repo import MediaRepository
 from repo.tenant_repo import TenantRepository
+from repo.user import UserRepository
 from services.storage_service import StorageService
 
 
@@ -40,6 +41,7 @@ class ChatProvider(Provider):
     membership_repo = provide(MembershipRepository)
     media_repo = provide(MediaRepository)
     tenant_repo = provide(TenantRepository)
+    user_repo = provide(UserRepository)
     storage = provide(StorageService, scope=Scope.APP)
 
 

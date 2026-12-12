@@ -6,42 +6,36 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.repositories.chat_repo import ChatRepository
+from app.repositories.permission_repo import PermissionRepository
 from app.services.websocket_manager import ConnectionManager
+from repo.user import UserRepository
 
 CONV_ID = str(uuid.uuid4())
 LINE_ID = uuid.uuid4()
 
 
-@pytest.fixture(autouse=True)
-def _allow_line_access():
-    repo = AsyncMock()
-    repo.get_user_line_ids = AsyncMock(return_value=[LINE_ID])
-    with patch(
-        "app.services.websocket_manager.PermissionRepository",
-        return_value=repo,
-    ):
-        yield
+def make_app(conv=None, membership=None, line_ids=None):
+    chat_repo = AsyncMock()
+    chat_repo.get_conversation_with_line = AsyncMock(return_value=conv)
+    user_repo = AsyncMock()
+    user_repo.get_membership = AsyncMock(return_value=membership)
+    permission_repo = AsyncMock()
+    permission_repo.get_user_line_ids = AsyncMock(
+        return_value=[LINE_ID] if line_ids is None else line_ids
+    )
+    repos = {
+        ChatRepository: chat_repo,
+        UserRepository: user_repo,
+        PermissionRepository: permission_repo,
+    }
+    rc = SimpleNamespace(get=AsyncMock(side_effect=lambda cls: repos[cls]))
 
-
-def fake_get_session_factory(db):
     @asynccontextmanager
-    async def _cm():
-        yield db
+    async def _container():
+        yield rc
 
-    return _cm
-
-
-def make_db(conv=None, my_phone="79990001111", membership=None):
-    conv_result = MagicMock()
-    conv_result.scalar_one_or_none = MagicMock(return_value=conv)
-    phone_result = MagicMock()
-    phone_result.scalar_one_or_none = MagicMock(return_value=my_phone)
-    db = AsyncMock()
-    if conv is None:
-        db.execute = AsyncMock(side_effect=[conv_result])
-    else:
-        db.execute = AsyncMock(side_effect=[conv_result, phone_result])
-    return db
+    return SimpleNamespace(state=SimpleNamespace(dishka_container=_container))
 
 
 def make_conv(channel_type="telegram_user", tenant_id=None):
@@ -60,19 +54,17 @@ def make_conv(channel_type="telegram_user", tenant_id=None):
 @pytest.mark.asyncio
 async def test_connect_conversation_not_found_closes_socket():
     manager = ConnectionManager()
-    db = make_db(conv=None)
     websocket = MagicMock()
     websocket.close = AsyncMock()
 
-    with patch("app.services.websocket_manager.get_session", fake_get_session_factory(db)):
-        await manager.connect(
-            websocket,
-            CONV_ID,
-            MagicMock(),
-            str(uuid.uuid4()),
-            "tenant-1",
-            "agent",
-        )
+    await manager.connect(
+        websocket,
+        CONV_ID,
+        make_app(conv=None),
+        str(uuid.uuid4()),
+        "tenant-1",
+        "agent",
+    )
 
     websocket.close.assert_awaited_once_with(code=1008, reason="Conversation not found")
     assert CONV_ID not in manager.active_connections
@@ -82,26 +74,17 @@ async def test_connect_conversation_not_found_closes_socket():
 async def test_connect_no_membership_closes_socket():
     # без membership соединение закрывается, а не падает с AttributeError
     manager = ConnectionManager()
-    conv = make_conv()
-    db = make_db(conv=conv)
     websocket = MagicMock()
     websocket.close = AsyncMock()
 
-    mock_user_repo = AsyncMock()
-    mock_user_repo.get_membership = AsyncMock(return_value=None)
-
-    with (
-        patch("app.services.websocket_manager.get_session", fake_get_session_factory(db)),
-        patch("app.services.websocket_manager.UserRepository", return_value=mock_user_repo),
-    ):
-        await manager.connect(
-            websocket,
-            CONV_ID,
-            MagicMock(),
-            str(uuid.uuid4()),
-            "tenant-1",
-            "agent",
-        )
+    await manager.connect(
+        websocket,
+        CONV_ID,
+        make_app(conv=make_conv(), membership=None),
+        str(uuid.uuid4()),
+        "tenant-1",
+        "agent",
+    )
 
     websocket.close.assert_awaited_once_with(code=1008, reason="Access denied")
     assert CONV_ID not in manager.active_connections
@@ -110,37 +93,22 @@ async def test_connect_no_membership_closes_socket():
 @pytest.mark.asyncio
 async def test_connect_no_line_access_closes_socket():
     manager = ConnectionManager()
-    conv = make_conv()
-    db = make_db(conv=conv)
     websocket = MagicMock()
     websocket.close = AsyncMock()
-    mock_user_repo = AsyncMock()
-    mock_user_repo.get_membership = AsyncMock(return_value=SimpleNamespace(is_active=True))
-    perm_repo = AsyncMock()
-    perm_repo.get_user_line_ids = AsyncMock(return_value=[])
+    app = make_app(
+        conv=make_conv(),
+        membership=SimpleNamespace(is_active=True),
+        line_ids=[],
+    )
 
-    with (
-        patch(
-            "app.services.websocket_manager.get_session",
-            fake_get_session_factory(db),
-        ),
-        patch(
-            "app.services.websocket_manager.UserRepository",
-            return_value=mock_user_repo,
-        ),
-        patch(
-            "app.services.websocket_manager.PermissionRepository",
-            return_value=perm_repo,
-        ),
-    ):
-        await manager.connect(
-            websocket,
-            CONV_ID,
-            MagicMock(),
-            str(uuid.uuid4()),
-            "tenant-1",
-            "agent",
-        )
+    await manager.connect(
+        websocket,
+        CONV_ID,
+        app,
+        str(uuid.uuid4()),
+        "tenant-1",
+        "agent",
+    )
 
     websocket.close.assert_awaited_once_with(code=1008, reason="Access denied")
     assert CONV_ID not in manager.active_connections
@@ -149,30 +117,21 @@ async def test_connect_no_line_access_closes_socket():
 @pytest.mark.asyncio
 async def test_connect_success_registers_socket():
     manager = ConnectionManager()
-    conv = make_conv(channel_type="telegram_user")
-    db = make_db(conv=conv)
     websocket = MagicMock()
     websocket.client_state = SimpleNamespace(name="CONNECTED")
+    app = make_app(
+        conv=make_conv(channel_type="telegram_user"),
+        membership=SimpleNamespace(is_active=True),
+    )
 
-    membership = SimpleNamespace(is_active=True)
-    mock_user_repo = AsyncMock()
-    mock_user_repo.get_membership = AsyncMock(return_value=membership)
-
-    app = MagicMock()
-    app.state.listener = AsyncMock()
-
-    with (
-        patch("app.services.websocket_manager.get_session", fake_get_session_factory(db)),
-        patch("app.services.websocket_manager.UserRepository", return_value=mock_user_repo),
-    ):
-        await manager.connect(
-            websocket,
-            CONV_ID,
-            app,
-            str(uuid.uuid4()),
-            "tenant-1",
-            "agent",
-        )
+    await manager.connect(
+        websocket,
+        CONV_ID,
+        app,
+        str(uuid.uuid4()),
+        "tenant-1",
+        "agent",
+    )
 
     assert manager.active_connections[CONV_ID] == [websocket]
 
@@ -180,30 +139,21 @@ async def test_connect_success_registers_socket():
 @pytest.mark.asyncio
 async def test_connect_success_non_telegram_user():
     manager = ConnectionManager()
-    conv = make_conv(channel_type="whatsapp_green")
-    db = make_db(conv=conv)
     websocket = MagicMock()
     websocket.client_state = SimpleNamespace(name="CONNECTED")
+    app = make_app(
+        conv=make_conv(channel_type="whatsapp_green"),
+        membership=SimpleNamespace(is_active=True),
+    )
 
-    membership = SimpleNamespace(is_active=True)
-    mock_user_repo = AsyncMock()
-    mock_user_repo.get_membership = AsyncMock(return_value=membership)
-
-    app = MagicMock()
-    app.state.listener = AsyncMock()
-
-    with (
-        patch("app.services.websocket_manager.get_session", fake_get_session_factory(db)),
-        patch("app.services.websocket_manager.UserRepository", return_value=mock_user_repo),
-    ):
-        await manager.connect(
-            websocket,
-            CONV_ID,
-            app,
-            str(uuid.uuid4()),
-            "tenant-1",
-            "agent",
-        )
+    await manager.connect(
+        websocket,
+        CONV_ID,
+        app,
+        str(uuid.uuid4()),
+        "tenant-1",
+        "agent",
+    )
 
     assert manager.active_connections[CONV_ID] == [websocket]
 
@@ -214,30 +164,21 @@ async def test_connect_second_connection_appends():
     existing_ws = MagicMock()
     manager.active_connections[CONV_ID] = [existing_ws]
 
-    conv = make_conv(channel_type="telegram_user")
-    db = make_db(conv=conv)
     websocket = MagicMock()
     websocket.client_state = SimpleNamespace(name="CONNECTED")
+    app = make_app(
+        conv=make_conv(channel_type="telegram_user"),
+        membership=SimpleNamespace(is_active=True),
+    )
 
-    membership = SimpleNamespace(is_active=True)
-    mock_user_repo = AsyncMock()
-    mock_user_repo.get_membership = AsyncMock(return_value=membership)
-
-    app = MagicMock()
-    app.state.listener = AsyncMock()
-
-    with (
-        patch("app.services.websocket_manager.get_session", fake_get_session_factory(db)),
-        patch("app.services.websocket_manager.UserRepository", return_value=mock_user_repo),
-    ):
-        await manager.connect(
-            websocket,
-            CONV_ID,
-            app,
-            str(uuid.uuid4()),
-            "tenant-1",
-            "agent",
-        )
+    await manager.connect(
+        websocket,
+        CONV_ID,
+        app,
+        str(uuid.uuid4()),
+        "tenant-1",
+        "agent",
+    )
 
     assert manager.active_connections[CONV_ID] == [existing_ws, websocket]
 

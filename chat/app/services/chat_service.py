@@ -115,7 +115,7 @@ class ChatService:
         channel_type: str,
         conv_id: uuid.UUID,
     ):
-        sender = SenderFactory.get_sender(channel_type)
+        sender = SenderFactory.get_sender(channel_type, self.storage)
         channel_acc = await self.conv_repo.get_channel_acc_by_conversation(conv_id)
         if channel_type == "telegram_user":
             # sender.set_listener()
@@ -1131,7 +1131,7 @@ class ChatService:
             return {"error": "Канал не найден"}
         _, creds, channel_type = found
 
-        sender = SenderFactory.get_sender(channel_type)
+        sender = SenderFactory.get_sender(channel_type, self.storage)
         if hasattr(sender, "set_bot_token"):
             sender.set_bot_token(creds.get("bot_token"))
 

@@ -157,13 +157,17 @@ class VkConnection:
 class VkListener:
     """Обработчик вебхуков от VK Callback API"""
 
-    def __init__(self):
+    def __init__(self, storage: StorageService):
         self.connections: Dict[str, VkConnection] = {}
-        self.storage = StorageService()
+        self.storage = storage
         log.info("VkListener initialized")
 
     async def _handle_edited_message(
-        self, line_id: str, payload: dict, chat_service: "ChatService", db: AsyncSession
+        self,
+        line_id: str,
+        payload: dict,
+        chat_service: "ChatService",
+        msg_repo: MessageRepository,
     ):
         log.info("VK _handle_edited_message start")
         msg = payload.get("object", {})
@@ -178,7 +182,6 @@ class VkListener:
 
         # Сообщение ищем по channel_msg_id (conversation_message_id),
         # а не по from_id: from_id — это VK id, а не номер телефона.
-        msg_repo = MessageRepository(db)
         conv = None
         message = None
         for candidate in await msg_repo.get_multi(filters={"channel_msg_id": msg_id}):
@@ -265,9 +268,9 @@ class VkListener:
             return await self.vk_confirm(line_id)
         elif event_type == "message_edit":
             async with di.container() as rc:
-                db = await rc.get(AsyncSession)
+                msg_repo = await rc.get(MessageRepository)
                 chat_service = await rc.get(ChatService)
-                return await self._handle_edited_message(line_id, payload, chat_service, db)
+                return await self._handle_edited_message(line_id, payload, chat_service, msg_repo)
         elif event_type == "message_delete":
             await self._handle_deleted_message(line_id, payload)
         else:

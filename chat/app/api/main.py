@@ -20,6 +20,7 @@ from app.core.di import container
 from app.core.kafka_producer import kafka_producer
 from app.core.redis_subscriber import redis_subscriber
 from core.config import settings
+from services.storage_service import StorageService
 
 from .v1.chat import router as chat_router
 from .v1.webhooks import router as webhooks_router
@@ -35,9 +36,10 @@ from api.app_start import start
 
 @asynccontextmanager
 async def lifespan(app):
+    storage = await container.get(StorageService)
     app.state.green_listener = GreenWhatsAppListener()
-    app.state.waba_listener = WabaListener()
-    app.state.vk_listener = VkListener()
+    app.state.waba_listener = WabaListener(storage)
+    app.state.vk_listener = VkListener(storage)
     app.state.redis_subscriber_task = asyncio.create_task(redis_subscriber_worker())
     yield
     task = app.state.redis_subscriber_task

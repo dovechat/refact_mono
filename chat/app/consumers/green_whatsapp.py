@@ -140,9 +140,9 @@ class GreenWhatsAppListener:
 
         if event_type == "incomingMessageReceived":
             async with di.container() as rc:
-                db = await rc.get(AsyncSession)
+                msg_repo = await rc.get(MessageRepository)
                 chat_service = await rc.get(ChatService)
-                await self._handle_incoming_message(line_id, payload, chat_service, db)
+                await self._handle_incoming_message(line_id, payload, chat_service, msg_repo)
         elif event_type == "outgoingMessageStatus":
             await self._handle_message_status(line_id, payload)
         elif event_type == "stateInstanceChanged":
@@ -151,7 +151,11 @@ class GreenWhatsAppListener:
             log.warning(f"Unhandled webhook type: {event_type}")
 
     async def _handle_incoming_message(
-        self, line_id: str, payload: dict, chat_service: "ChatService", db: AsyncSession
+        self,
+        line_id: str,
+        payload: dict,
+        chat_service: "ChatService",
+        msg_repo: MessageRepository,
     ):
         """Обработка входящего сообщения"""
         message_data = payload.get("messageData", {})
@@ -176,7 +180,6 @@ class GreenWhatsAppListener:
             stanza_id = edited_data.get("stanzaId")
             new_text = edited_data.get("textMessage")
             text = new_text
-            msg_repo = MessageRepository(db)
             message = await msg_repo.get_message_by_channel_msg_id(stanza_id)
 
             if message:
@@ -213,7 +216,6 @@ class GreenWhatsAppListener:
         if msg_type == "deletedMessage":
             stanza_id = message_data.get("deletedMessageData", {}).get("stanzaId")
             if stanza_id:
-                msg_repo = MessageRepository(db)
                 message = await msg_repo.get_message_by_channel_msg_id(stanza_id)
                 if message:
                     msg_conv = await chat_service.conv_repo.get_by_id(message.conversation_id)

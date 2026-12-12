@@ -11,7 +11,8 @@ log = logging.getLogger(__name__)
 
 
 class WhatsAppGreenSender(BaseSender):
-    def __init__(self):
+    def __init__(self, storage: StorageService):
+        self.storage = storage
         self.creds = None
         self.line_id = None
 
@@ -38,7 +39,7 @@ class WhatsAppGreenSender(BaseSender):
         if data.media:
             results = []
             for m in data.media:
-                file_url = StorageService().presigned_url(m["id"])
+                file_url = self.storage.presigned_url(m["id"])
                 result = await conn.send_file(
                     chat_id, file_url, data.text, file_name=m.get("file_name", "file")
                 )

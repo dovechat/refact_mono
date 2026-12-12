@@ -7,7 +7,6 @@ from fastapi import WebSocket
 
 from app.repositories.chat_repo import ChatRepository
 from app.repositories.permission_repo import PermissionRepository
-from core.database import get_session
 from core.redis import rdb
 from repo.user import UserRepository
 
@@ -46,16 +45,18 @@ class ConnectionManager:
             )
             await websocket.close(code=1008, reason="Bad id")
             return False
-        # Проверка доступа
-        async with get_session() as db:
+        # Проверка доступа. Контейнер dishka берём из app, который передаёт роут:
+        # импорт app.core.di здесь дал бы циклический импорт (di -> chat_service -> manager).
+        async with app.state.dishka_container() as rc:
             # Загружаем conversation вместе с линией
-            conv = await ChatRepository(db).get_conversation_with_line(conv_uuid)
+            chat_repo = await rc.get(ChatRepository)
+            conv = await chat_repo.get_conversation_with_line(conv_uuid)
 
             if not conv:
                 await websocket.close(code=1008, reason="Conversation not found")
                 return False
 
-            user_repo = UserRepository(db)
+            user_repo = await rc.get(UserRepository)
             membership = await user_repo.get_membership(
                 user_id=user_uuid, tenant_id=conv.line.tenant_id
             )
@@ -64,7 +65,8 @@ class ConnectionManager:
                 return False
 
             if role != "owner":
-                line_ids = await PermissionRepository(db).get_user_line_ids(user_uuid)
+                permission_repo = await rc.get(PermissionRepository)
+                line_ids = await permission_repo.get_user_line_ids(user_uuid)
                 if not line_ids or conv.line_id not in line_ids:
                     await websocket.close(code=1008, reason="Access denied")
                     return False
