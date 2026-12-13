@@ -80,6 +80,7 @@ async def _enqueue_outgoing(
         message_id=message.id,
         files=files,
         template=data.template,
+        storage=chat_service.storage,
     )
     log.info(
         f"_enqueue_outgoing crm_message_id={data.crm_message_id} "

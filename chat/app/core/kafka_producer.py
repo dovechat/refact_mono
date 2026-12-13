@@ -50,6 +50,7 @@ class KafkaEventProducer:
         user_id: uuid.UUID,
         user_email: str,
         message_id: int,
+        storage: StorageService,
         files: list[UploadFile] | None = None,
         template: dict | None = None,
     ) -> None:
@@ -59,7 +60,6 @@ class KafkaEventProducer:
 
         media = []
         if files:
-            storage = StorageService()
             for file in files:
                 media_id = uuid.uuid4()
                 # читаем файл до того, как он закроется

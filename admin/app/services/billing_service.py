@@ -2,7 +2,6 @@
 
 import logging
 import uuid
-from decimal import Decimal
 
 from fastapi import HTTPException, status
 
@@ -18,6 +17,7 @@ from app.schemas.admin_schemas import (
     TariffUpdate,
 )
 from models.billing import LedgerOperationType
+from services.billing_domain import Money, Wallet
 
 log = logging.getLogger("uvicorn.error")
 
@@ -78,21 +78,12 @@ class AdminBillingService:
                 tenant_id=tenant_id, main_balance=0, bonus_balance=0
             )
 
-        new_main = (
-            balance.main_balance + Decimal(str(request.amount))
-            if request.balance_type == "main"
-            else balance.main_balance
+        wallet = Wallet.from_balance(balance).adjust_with_bonus(
+            Money.of(request.amount), request.balance_type
         )
-        new_bonus = (
-            balance.bonus_balance + Decimal(str(request.amount))
-            if request.balance_type == "bonus"
-            else balance.bonus_balance
+        await self._uow.billing.update(
+            balance, main_balance=wallet.main.amount, bonus_balance=wallet.bonus.amount
         )
-
-        # check if icoming amount is anough to give a bonus
-        if request.amount >= 10000 and request.balance_type == "main":
-            new_bonus += Decimal(str(request.amount)) * Decimal("0.1")
-        await self._uow.billing.update(balance, main_balance=new_main, bonus_balance=new_bonus)
 
         # add record to bliilng log
         await self._uow.billing.create_adjustment(

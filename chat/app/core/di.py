@@ -5,7 +5,6 @@ from app.services.chat_service import ChatService
 from app.services.line_service import LineService
 from app.services.status import StatusService
 from app.services.webhook_service import WebhookService
-from app.services.websocket_service import WebSocketService
 from app.repositories.chat_repo import ChatRepository
 from app.repositories.line_repo import LineRepository as ChatLineRepository
 from app.repositories.message_repo import MessageRepository
@@ -24,25 +23,24 @@ from services.storage_service import StorageService
 class ChatProvider(Provider):
     scope = Scope.REQUEST
 
-    chat_service = provide(ChatService)
     bot_service = provide(BotService)
-    line_service = provide(LineService)
-    websocket_service = provide(WebSocketService)
-    webhook_service = provide(WebhookService)
-    status_service = provide(StatusService)
-    message_repo = provide(MessageRepository)
     channel_account_repo = provide(ChannelAccountRepository)
-    line_repo = provide(LineRepository)
-    conversation_repo = provide(ConversationRepository)
-    chat_repo = provide(ChatRepository)
     chat_line_repo = provide(ChatLineRepository)
-    permission_repo = provide(PermissionRepository)
+    chat_repo = provide(ChatRepository)
+    chat_service = provide(ChatService)
+    conversation_repo = provide(ConversationRepository)
     instance_repo = provide(InstanceRepository)
-    membership_repo = provide(MembershipRepository)
+    line_repo = provide(LineRepository)
+    line_service = provide(LineService)
     media_repo = provide(MediaRepository)
+    membership_repo = provide(MembershipRepository)
+    message_repo = provide(MessageRepository)
+    permission_repo = provide(PermissionRepository)
+    status_service = provide(StatusService)
+    storage = provide(StorageService, scope=Scope.APP)
     tenant_repo = provide(TenantRepository)
     user_repo = provide(UserRepository)
-    storage = provide(StorageService, scope=Scope.APP)
+    webhook_service = provide(WebhookService)
 
 
 container = make_async_container(CoreProvider(), ChatProvider())

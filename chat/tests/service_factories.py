@@ -8,7 +8,6 @@ from app.services.bot_service import BotService
 from app.services.chat_service import ChatService
 from app.services.line_service import LineService
 from app.services.webhook_service import WebhookService
-from app.services.websocket_service import WebSocketService
 from repo.instance_repo import InstanceRepository
 from repo.line_repo import ChannelAccountRepository, LineRepository
 from repo.membership_repo import MembershipRepository
@@ -57,7 +56,3 @@ def make_webhook_service(db) -> WebhookService:
         InstanceRepository(db),
         make_chat_service(db),
     )
-
-
-def make_websocket_service(db) -> WebSocketService:
-    return WebSocketService(db, ChatRepository(db), MessageRepository(db))

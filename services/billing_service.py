@@ -12,6 +12,7 @@ from repo.billing_repo import (
     TariffRepository,
 )
 from repo.line_repo import ChannelAccountRepository, LineRepository
+from services.billing_domain import Money, Wallet, tariff_daily_amount
 
 log = logging.getLogger("uvicorn.error")
 
@@ -69,12 +70,11 @@ class BillingService:
             results["no_tariff"] += 1
             return
 
-        daily_amount = (Decimal(str(tariff.price)) / Decimal(str(tariff.period_days))).quantize(
-            Decimal("0.01")
-        )
+        daily = tariff_daily_amount(tariff.price, tariff.period_days)
+        daily_amount = daily.amount
 
         balance = await self.balance_repo.get_or_create(line.tenant_id)
-        if balance.main_balance < daily_amount:
+        if not Wallet.from_balance(balance).can_pay(daily):
             await self.line_repo.update(line, status=LineStatus.disabled)
             log.warning(
                 f"Line {line.id} blocked: required {daily_amount}, available {balance.main_balance}"
@@ -108,8 +108,9 @@ class BillingService:
                 if daily_cost <= Decimal("0"):
                     continue
 
-                total = balance.main_balance + balance.bonus_balance
-                days_left = int(total / daily_cost)
+                wallet = Wallet.from_balance(balance)
+                total = wallet.total.amount
+                days_left = wallet.days_left(Money.of(daily_cost))
 
                 log.info(
                     "\n\n  DEBUG tenant=%s total=%s daily_cost=%s days_left=%s  \n\n",
@@ -180,12 +181,11 @@ class BillingService:
             results["no_tariff"] += 1
             return
 
-        daily_amount = (Decimal(str(tariff.price)) / Decimal(str(tariff.period_days))).quantize(
-            Decimal("0.01")
-        )
+        daily = tariff_daily_amount(tariff.price, tariff.period_days)
+        daily_amount = daily.amount
 
         balance = await self.balance_repo.get_or_create(line.tenant_id)
-        if balance.main_balance < daily_amount:
+        if not Wallet.from_balance(balance).can_pay(daily):
             await self.line_repo.update(line, status=LineStatus.disabled)
             log.warning(
                 f"Channel {channel.id} line {line.id} blocked: "
