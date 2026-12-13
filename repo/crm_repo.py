@@ -16,7 +16,7 @@ class CrmSettingsRepository(BaseRepository[CrmSettings]):
 
 
 class CrmLineConnectionRepository(BaseRepository[CrmLineConnection]):
-    def __init__(self, session):
+    def __init__(self, session: AsyncSession):
         super().__init__(CrmLineConnection, session)
 
     async def get_by_account(self, crm_account_id: uuid.UUID) -> list[CrmLineConnection]:
@@ -51,7 +51,7 @@ class CrmLineConnectionRepository(BaseRepository[CrmLineConnection]):
 
 
 class CrmAccountRepository(BaseRepository[CrmAccount]):
-    def __init__(self, session):
+    def __init__(self, session: AsyncSession):
         super().__init__(CrmAccount, session)
 
     async def get_by_tenant(

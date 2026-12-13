@@ -5,10 +5,10 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
 
+from dishka.integrations.fastapi import FromDishka, inject
+
 from app.core.dependencies import (
     check_tenant_access,
-    get_channel_account_repo,
-    get_line_repo,
 )
 from app.schemas.vk_oauth_schemas import VKOAuthConfirmRequest, VKOAuthStartResponse
 from app.services.vk_oauth_service import VKOAuthService
@@ -21,18 +21,12 @@ vk_oauth_router = APIRouter(
 )
 
 
-def get_vk_oauth_service(
-    channel_repo=Depends(get_channel_account_repo),
-    line_repo=Depends(get_line_repo),
-) -> VKOAuthService:
-    return VKOAuthService(channel_repo, line_repo)
-
-
 @vk_oauth_router.get("/start", response_model=VKOAuthStartResponse)
+@inject
 async def vk_oauth_start(
+    service: FromDishka[VKOAuthService],
     line_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: VKOAuthService = Depends(get_vk_oauth_service),
 ) -> VKOAuthStartResponse:
     await service.ensure_line(tenant_id, line_id)
     url = service.build_authorize_url(tenant_id, line_id)
@@ -40,11 +34,12 @@ async def vk_oauth_start(
 
 
 @vk_oauth_router.get("/callback")
+@inject
 async def vk_oauth_callback(
+    service: FromDishka[VKOAuthService],
     code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     error: str | None = Query(default=None),
-    service: VKOAuthService = Depends(get_vk_oauth_service),
 ):
     result_url = settings.VK_OAUTH_RESULT_URL
     if error or not code or not state:
@@ -61,10 +56,11 @@ async def vk_oauth_callback(
 
 
 @vk_oauth_router.post("/confirm")
+@inject
 async def vk_oauth_confirm(
+    service: FromDishka[VKOAuthService],
     body: VKOAuthConfirmRequest,
     line_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: VKOAuthService = Depends(get_vk_oauth_service),
 ):
     return await service.confirm_group(body.payload, body.group_id, tenant_id, line_id)

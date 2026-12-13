@@ -9,9 +9,11 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import HTTPException
 
+from app.repositories.line_repo import LineRepository
 from app.schemas.vk_oauth_schemas import VKGroupOption
 from core.config import settings
 from infra.crypto import decrypt, encrypt
+from repo.line_repo import ChannelAccountRepository
 
 VK_AUTHORIZE_URL = "https://id.vk.com/authorize"
 VK_TOKEN_URL = "https://id.vk.com/oauth2/auth"
@@ -23,7 +25,7 @@ AAD_PAYLOAD = b"vk_oauth_payload"
 
 
 class VKOAuthService:
-    def __init__(self, channel_repo, line_repo):
+    def __init__(self, channel_repo: ChannelAccountRepository, line_repo: LineRepository):
         self.channel_repo = channel_repo
         self.line_repo = line_repo
 

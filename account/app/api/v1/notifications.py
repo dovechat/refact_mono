@@ -3,11 +3,10 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+
+from dishka.integrations.fastapi import FromDishka, inject
 
 from app.core.dependencies import check_tenant_access
-from app.repositories.membership_repo import MembershipRepository
-from app.repositories.notification_repo import NotificationRepository
 from app.schemas.notification_schemas import (
     NotificationLogResponse,
     NotificationSettingsCreate,
@@ -15,7 +14,6 @@ from app.schemas.notification_schemas import (
     NotificationSettingsUpdate,
 )
 from app.services.notification_service import NotificationService
-from core.database import get_db
 from core.dependencies import get_current_user
 from models.notifications import NotificationType
 from schemas.auth_schemas import UserContext
@@ -29,12 +27,6 @@ router = APIRouter(
 )
 
 
-def get_notification_service(db: AsyncSession = Depends(get_db)) -> NotificationService:
-    repo = NotificationRepository(db)
-    membership_repo = MembershipRepository(db)
-    return NotificationService(repo, membership_repo)
-
-
 # ============ NotificationSettings ============
 
 
@@ -44,11 +36,12 @@ def get_notification_service(db: AsyncSession = Depends(get_db)) -> Notification
     status_code=status.HTTP_201_CREATED,
     summary="Create notification settings",
 )
+@inject
 async def create_notification_settings(
+    service: FromDishka[NotificationService],
     data: NotificationSettingsCreate,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: NotificationService = Depends(get_notification_service),
 ):
     try:
         settings = await service.create_settings(
@@ -69,10 +62,11 @@ async def create_notification_settings(
     response_model=List[NotificationSettingsResponse],
     summary="Get all notification settings",
 )
+@inject
 async def get_notification_settings(
+    service: FromDishka[NotificationService],
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: NotificationService = Depends(get_notification_service),
 ):
     return await service.get_all_settings(tenant_id)
 
@@ -82,11 +76,12 @@ async def get_notification_settings(
     response_model=NotificationSettingsResponse,
     summary="Get notification settings by ID",
 )
+@inject
 async def get_notification_settings_by_id(
+    service: FromDishka[NotificationService],
     settings_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: NotificationService = Depends(get_notification_service),
 ):
     settings = await service.get_settings_by_id(settings_id, tenant_id)
     if not settings:
@@ -101,12 +96,13 @@ async def get_notification_settings_by_id(
     response_model=NotificationSettingsResponse,
     summary="Update notification settings",
 )
+@inject
 async def update_notification_settings(
+    service: FromDishka[NotificationService],
     settings_id: uuid.UUID,
     data: NotificationSettingsUpdate,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: NotificationService = Depends(get_notification_service),
 ):
     try:
         settings = await service.update_settings(
@@ -125,11 +121,12 @@ async def update_notification_settings(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete notification settings",
 )
+@inject
 async def delete_notification_settings(
+    service: FromDishka[NotificationService],
     settings_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: NotificationService = Depends(get_notification_service),
 ):
     try:
         await service.delete_settings(settings_id, tenant_id, user_id=current_user.id)
@@ -143,13 +140,14 @@ async def delete_notification_settings(
 @router.get(
     "/history", response_model=List[NotificationLogResponse], summary="Get notification history"
 )
+@inject
 async def get_notification_history(
+    service: FromDishka[NotificationService],
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     notification_type: Optional[NotificationType] = Query(None),
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: NotificationService = Depends(get_notification_service),
 ):
     return await service.get_notification_history(
         tenant_id=tenant_id,

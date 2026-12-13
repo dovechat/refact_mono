@@ -3,8 +3,10 @@
 import logging
 import signal
 import sys
+from contextlib import asynccontextmanager
 
 import uvicorn
+from dishka.integrations.fastapi import setup_dishka
 from fastapi import Depends
 
 from app.api.v1.billing import billing_router, tariff_router
@@ -16,6 +18,7 @@ from app.api.v1.tenant import tenant_router
 from app.api.v1.vk_oauth_router import vk_oauth_router
 from app.api.v1.webhooks import router as webhooks_router
 from app.core.dependencies import require_system_admin
+from app.core.di import container
 from core.config import settings
 
 logging.getLogger("uvicorn.error").setLevel(logging.DEBUG)
@@ -23,9 +26,19 @@ log = logging.getLogger(__name__)
 
 from api.app_start import start
 
+
+@asynccontextmanager
+async def lifespan(app):
+    yield
+    await container.close()
+
+
 app = start(
-    title="DChat Chat Service", description="Management of REST API for real-time messaging"
+    title="DChat Chat Service",
+    description="Management of REST API for real-time messaging",
+    lifespan=lifespan,
 )
+setup_dishka(container, app)
 
 from fastapi.middleware.cors import CORSMiddleware
 

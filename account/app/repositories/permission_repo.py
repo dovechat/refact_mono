@@ -2,13 +2,14 @@ from typing import List, Optional
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.tenants import ResourcePermission
 from repo.base import BaseRepository
 
 
 class PermissionRepository(BaseRepository[ResourcePermission]):
-    def __init__(self, session):
+    def __init__(self, session: AsyncSession):
         super().__init__(ResourcePermission, session)
 
     async def get_by_user_and_resource(

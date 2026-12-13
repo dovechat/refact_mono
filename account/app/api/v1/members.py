@@ -1,8 +1,8 @@
 from typing import List
 from uuid import UUID
 
+from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import check_tenant_access, check_tenant_manager
 from app.schemas.member_schemas import (
@@ -12,7 +12,6 @@ from app.schemas.member_schemas import (
     MemberResponse,
 )
 from app.services.member_service import MemberService
-from core.database import get_db
 
 members_router = APIRouter(
     prefix="/tenants/{tenant_id}/members",
@@ -21,36 +20,36 @@ members_router = APIRouter(
 
 
 @members_router.post("", response_model=MemberResponse, status_code=201)
+@inject
 async def add_member(
+    service: FromDishka[MemberService],
     data: MemberCreate,
     tenant_id: UUID = Depends(check_tenant_manager),
-    db: AsyncSession = Depends(get_db),
 ):
     """Добавить сотрудника в тенант"""
-    service = MemberService(db)
     return await service.add_member(tenant_id, data)
 
 
 @members_router.get("", response_model=List[MemberResponse])
+@inject
 async def list_members(
+    service: FromDishka[MemberService],
     skip: int = 0,
     limit: int = 100,
     tenant_id: UUID = Depends(check_tenant_access),
-    db: AsyncSession = Depends(get_db),
 ):
     """Список сотрудников тенанта"""
-    service = MemberService(db)
     return await service.list_members(tenant_id, skip, limit)
 
 
 @members_router.delete("/{user_id}", status_code=204)
+@inject
 async def remove_member(
+    service: FromDishka[MemberService],
     user_id: UUID,
     tenant_id: UUID = Depends(check_tenant_manager),
-    db: AsyncSession = Depends(get_db),
 ):
     """Удалить сотрудника из тенанта"""
-    service = MemberService(db)
     await service.remove_member(tenant_id, user_id)
     return None
 
@@ -60,13 +59,13 @@ async def remove_member(
     response_model=LinePermissionResponse,
     status_code=201,
 )
+@inject
 async def add_line_permission(
+    service: FromDishka[MemberService],
     data: LinePermissionCreate,
     tenant_id: UUID = Depends(check_tenant_manager),
-    db: AsyncSession = Depends(get_db),
 ):
     """Выдать доступ к линии"""
-    service = MemberService(db)
     return await service.add_line_permission(tenant_id, data)
 
 
@@ -74,13 +73,13 @@ async def add_line_permission(
     "/line-permissions",
     response_model=List[LinePermissionResponse],
 )
+@inject
 async def get_line_permissions(
+    service: FromDishka[MemberService],
     user_id: UUID,
     tenant_id: UUID = Depends(check_tenant_access),
-    db: AsyncSession = Depends(get_db),
 ):
     """Получить список доступов к линиям для сотрудника"""
-    service = MemberService(db)
     return await service.get_line_permissions(tenant_id, user_id)
 
 
@@ -88,13 +87,13 @@ async def get_line_permissions(
     "/line-permissions/{user_id}/{line_id}",
     status_code=204,
 )
+@inject
 async def remove_line_permission(
+    service: FromDishka[MemberService],
     user_id: UUID,
     line_id: UUID,
     tenant_id: UUID = Depends(check_tenant_manager),
-    db: AsyncSession = Depends(get_db),
 ):
     """Отозвать доступ к линии"""
-    service = MemberService(db)
     await service.remove_line_permission(tenant_id, user_id, line_id)
     return None

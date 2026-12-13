@@ -6,7 +6,6 @@ from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.line_repo import LineRepository
 from app.repositories.membership_repo import MembershipRepository
@@ -29,12 +28,17 @@ log = logging.getLogger(__name__)
 
 
 class MemberService:
-    def __init__(self, db: AsyncSession):
-        self.db = db
-        self.member_repo = MembershipRepository(db)
-        self.permission_repo = PermissionRepository(db)
-        self.user_repo = UserRepository(db)
-        self.line_repo = LineRepository(db)
+    def __init__(
+        self,
+        member_repo: MembershipRepository,
+        permission_repo: PermissionRepository,
+        user_repo: UserRepository,
+        line_repo: LineRepository,
+    ):
+        self.member_repo = member_repo
+        self.permission_repo = permission_repo
+        self.user_repo = user_repo
+        self.line_repo = line_repo
 
     async def _create_user_and_send_invite(self, email: str) -> User:
         """Создать пользователя и отправить приглашение"""

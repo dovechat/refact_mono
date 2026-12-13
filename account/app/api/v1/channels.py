@@ -4,10 +4,10 @@ import uuid
 from fastapi import APIRouter, Depends
 from fastapi.security import HTTPBearer
 
+from dishka.integrations.fastapi import FromDishka, inject
+
 from app.core.dependencies import (
     check_tenant_access,
-    get_channel_service,
-    get_cleanup_service,
 )
 from app.schemas.channel_schemas import (
     ChannelAccountResponse,
@@ -34,68 +34,74 @@ channel_router = APIRouter(
 
 
 @channel_router.get("/", response_model=list[ChannelAccountResponse])
+@inject
 async def get_channel_accounts(
+    channel_service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     current_user: UserContext = Depends(get_current_user),
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    channel_service: ChannelAccountService = Depends(get_channel_service),
 ) -> list[ChannelAccountResponse]:
     return await channel_service.get_accounts(line_id, tenant_id)
 
 
 @channel_router.patch("/toggle/{channel_type}")
+@inject
 async def update_account(
+    channel_service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     channel_type: ChannelType,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    channel_service: ChannelAccountService = Depends(get_channel_service),
 ):
     return await channel_service.update_account(line_id, tenant_id, channel_type)
 
 
 @channel_router.patch("/telegram-bot", response_model=ChannelAccountResponse)
+@inject
 async def update_telegram_bot_credentials(
+    channel_service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     credentials: TelegramBotCredentials,
     current_user: UserContext = Depends(get_current_user),
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    channel_service: ChannelAccountService = Depends(get_channel_service),
 ) -> ChannelAccountResponse:
     """Update Telegram Bot credentials"""
     return await channel_service.update_telegram_bot(line_id, tenant_id, credentials)
 
 
 @channel_router.patch("/telegram-user", response_model=ChannelAccountResponse)
+@inject
 async def update_telegram_user_credentials(
+    channel_service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     credentials: TelegramUserCredentials,
     current_user: UserContext = Depends(get_current_user),
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    channel_service: ChannelAccountService = Depends(get_channel_service),
 ) -> ChannelAccountResponse:
     """Update Telegram User credentials"""
     return await channel_service.update_telegram_user(line_id, tenant_id, credentials)
 
 
 @channel_router.patch("/vk", response_model=ChannelAccountResponse)
+@inject
 async def update_vk_credentials(
+    channel_service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     credentials: VKCredentials,
     current_user: UserContext = Depends(get_current_user),
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    channel_service: ChannelAccountService = Depends(get_channel_service),
 ) -> ChannelAccountResponse:
     """Update VK credentials"""
     return await channel_service.update_vk(line_id, tenant_id, credentials)
 
 
 @channel_router.post("/whatsapp-green")
+@inject
 async def configure_whatsapp_green(
+    service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     data: CreateWhatsAppGreenSchema,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     res = await service.update_whatsapp_green(line_id, tenant_id, data.id_instance, data.api_token)
     log.info(f"channel_router configure_whatsapp_green res {res}")
@@ -103,11 +109,12 @@ async def configure_whatsapp_green(
 
 
 @channel_router.post("/whatsapp-green/qr")
+@inject
 async def get_whatsapp_qr(
+    service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     data: CreateWhatsAppGreenSchema,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     """Получить QR-код от Green API"""
     if data.id_instance and data.api_token:
@@ -118,31 +125,34 @@ async def get_whatsapp_qr(
 
 
 @channel_router.post("/whatsapp-green/connect")
+@inject
 async def connect_whatsapp_green(
+    service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     qr_data = await service.connect_whatsapp_green(line_id, tenant_id)
     return {"qr": qr_data}
 
 
 @channel_router.post("/telegram-user/auth/start")
+@inject
 async def telegram_user_auth_start(
+    service: FromDishka[ChannelAccountService],
     phone: str,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     return await service.tg_connector_call("POST", "/auth/start", json={"phone": phone})
 
 
 @channel_router.post("/telegram-user/auth/check")
+@inject
 async def telegram_user_auth_check(
+    service: FromDishka[ChannelAccountService],
     phone: str,
     code: str,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     return await service.tg_connector_call(
         "POST", "/auth/check", params={"phone": phone, "code": code}
@@ -150,29 +160,32 @@ async def telegram_user_auth_check(
 
 
 @channel_router.post("/telegram-user/qr/start")
+@inject
 async def telegram_user_qr_start(
+    service: FromDishka[ChannelAccountService],
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     return await service.tg_connector_call("POST", "/auth/qr/start")
 
 
 @channel_router.get("/telegram-user/qr/status")
+@inject
 async def telegram_user_qr_status(
+    service: FromDishka[ChannelAccountService],
     token: str,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     return await service.tg_connector_call("GET", "/auth/qr/status", params={"token": token})
 
 
 @channel_router.post("/waba")
+@inject
 async def configure_waba(
+    service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     data: CreateWabaSchema,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    service: ChannelAccountService = Depends(get_channel_service),
 ):
     res = await service.update_waba(line_id, tenant_id, data.api_key)
     log.info(f"channel_router configure_waba res {res}")
@@ -180,12 +193,13 @@ async def configure_waba(
 
 
 @channel_router.post("/cleanup")
+@inject
 async def cleanup_line(
+    cleanup_service: FromDishka[CleanupService],
+    channel_service: FromDishka[ChannelAccountService],
     line_id: uuid.UUID,
     tenant_id: uuid.UUID = Depends(check_tenant_access),
     current_user: UserContext = Depends(get_current_user),
-    cleanup_service: CleanupService = Depends(get_cleanup_service),
-    channel_service: ChannelAccountService = Depends(get_channel_service),
 ):
     accounts = await channel_service.get_accounts(line_id, tenant_id)
     for account in accounts:
@@ -196,12 +210,13 @@ async def cleanup_line(
 '''
 Needs to move to connector service, it's shouldn't belong to account service 
 @channel_router.patch("/state", response_model=ChannelAccountResponse)
+@inject
 async def update_channel_state(
+    channel_service: FromDishka[ChannelAccountService],
         line_id: uuid.UUID,
         data: ChannelAccountUpdate,
         current_user: UserContext = Depends(get_current_user),
         tenant_id: uuid.UUID = Depends(check_tenant_access),
-        channel_service: ChannelAccountService = Depends(get_channel_service)
 ) -> ChannelAccountResponse:
     """Update channel state (connection status, etc.)"""
     if data.state_json is None:

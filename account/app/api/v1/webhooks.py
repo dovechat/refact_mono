@@ -5,7 +5,8 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from app.core.dependencies import get_webhook_service
+from dishka.integrations.fastapi import FromDishka, inject
+
 from app.services.webhook_service import WebhookService
 from core.config import settings
 
@@ -28,8 +29,11 @@ def check_green_token(request: Request) -> None:
     "/whatsapp/green/{line_id}",
     dependencies=[Depends(check_green_token)],
 )
+@inject
 async def whatsapp_green_webhook(
-    line_id: uuid.UUID, request: Request, service: WebhookService = Depends(get_webhook_service)
+    service: FromDishka[WebhookService],
+    line_id: uuid.UUID,
+    request: Request,
 ):
     """Receive webhook from Green API for WhatsApp line"""
     body = await request.json()
@@ -39,8 +43,11 @@ async def whatsapp_green_webhook(
 
 
 @router.post("/vk/{line_id}")
+@inject
 async def whatsapp_vk_webhook(
-    line_id: uuid.UUID, request: Request, service: WebhookService = Depends(get_webhook_service)
+    service: FromDishka[WebhookService],
+    line_id: uuid.UUID,
+    request: Request,
 ):
     """Receive callback from VK API for VK line"""
     body = await request.json()

@@ -4,15 +4,12 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from fastapi.security import HTTPBearer
 
+from dishka.integrations.fastapi import FromDishka, inject
+
 from app.core.dependencies import (
     check_tenant_access,
     check_tenant_manager,
     check_tenant_owner,
-    get_crm_account_repo,
-    get_crm_settings_repo,
-    get_requisits_repo,
-    get_tenant_repo,
-    get_tenant_uow,
 )
 from app.schemas.crm_settings_schemas import CrmSettingsUpdate
 from app.schemas.tenant_schemas import (
@@ -34,36 +31,12 @@ auth_scheme = HTTPBearer()
 tenant_router = APIRouter(tags=["Tenant"], prefix="/tenant", dependencies=[Depends(auth_scheme)])
 
 
-def get_tenant_service(
-    tenant_repo=Depends(get_tenant_repo),
-) -> TenantService:
-    return TenantService(tenant_repo)
-
-
-def get_tenant_uow_service(
-    tenant_uow=Depends(get_tenant_uow),
-) -> TenantCreateService:
-    return TenantCreateService(tenant_uow)
-
-
-def get_requisits_service(
-    requisits_repo=Depends(get_requisits_repo),
-) -> RequisitsService:
-    return RequisitsService(requisits_repo)
-
-
-def get_crm_settings_service(
-    settings_repo=Depends(get_crm_settings_repo),
-    account_repo=Depends(get_crm_account_repo),
-) -> CrmSettingsService:
-    return CrmSettingsService(settings_repo, account_repo)
-
-
 @tenant_router.post("/create", response_model=TenantResponse, status_code=201)
+@inject
 async def create_tenant_rt(
+    tenant_create_service: FromDishka[TenantCreateService],
     data: Tenant,
     current_user: UserContext = Depends(get_verified_user),
-    tenant_create_service: TenantCreateService = Depends(get_tenant_uow_service),
 ) -> TenantResponse:
     """Create tenant"""
     result = await tenant_create_service.create_with_owner(current_user.id, data)
@@ -71,28 +44,31 @@ async def create_tenant_rt(
 
 
 @tenant_router.get("/{tenant_id}", response_model=TenantResponse)
+@inject
 async def get_tenant(
+    tenant_service: FromDishka[TenantService],
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    tenant_service: TenantService = Depends(get_tenant_service),
 ):
     """Get tenant by ID"""
     return await tenant_service.get_tenant(tenant_id=tenant_id)
 
 
 @tenant_router.get("/", response_model=list[TenantResponse])
+@inject
 async def list_tenants(
+    tenant_service: FromDishka[TenantService],
     current_user: UserContext = Depends(get_verified_user),
-    tenant_service: TenantService = Depends(get_tenant_service),
 ):
     """Get all tenants"""
     return await tenant_service.get_all_tenants(current_user=current_user)
 
 
 @tenant_router.patch("/{tenant_id}", response_model=TenantResponse)
+@inject
 async def update_tenant(
+    tenant_service: FromDishka[TenantService],
     data: TenantUpdate,
     tenant_id: uuid.UUID = Depends(check_tenant_manager),
-    tenant_service: TenantService = Depends(get_tenant_service),
 ) -> Tenant:
     """Update tenant details"""
     return await tenant_service.update_tenant(
@@ -101,19 +77,21 @@ async def update_tenant(
 
 
 @tenant_router.delete("/{tenant_id}", status_code=status.HTTP_204_NO_CONTENT)
+@inject
 async def delete_tenant(
+    tenant_service: FromDishka[TenantService],
     tenant_id: uuid.UUID = Depends(check_tenant_owner),
-    tenant_service: TenantService = Depends(get_tenant_service),
 ):
     """Delete tenant"""
     await tenant_service.delete_tenant(tenant_id=tenant_id)
 
 
 @tenant_router.patch("/{tenant_id}/banking/ru", response_model=BankDetailsRead)
+@inject
 async def update_banking(
+    requisits_service: FromDishka[RequisitsService],
     data: BankDetailsRUUpdate,
     tenant_id: uuid.UUID = Depends(check_tenant_manager),
-    requisits_service: RequisitsService = Depends(get_requisits_service),
 ):
     return await requisits_service.update_tenant_banking(
         tenant_id, data.model_dump(exclude_unset=True)
@@ -121,17 +99,19 @@ async def update_banking(
 
 
 @tenant_router.get("/{tenant_id}/crm-settings")
+@inject
 async def get_crm_settings(
+    service: FromDishka[CrmSettingsService],
     tenant_id: uuid.UUID = Depends(check_tenant_access),
-    service: CrmSettingsService = Depends(get_crm_settings_service),
 ):
     return await service.get(tenant_id)
 
 
 @tenant_router.patch("/{tenant_id}/crm-settings")
+@inject
 async def update_crm_settings(
+    service: FromDishka[CrmSettingsService],
     body: CrmSettingsUpdate,
     tenant_id: uuid.UUID = Depends(check_tenant_manager),
-    service: CrmSettingsService = Depends(get_crm_settings_service),
 ):
     return await service.upsert(tenant_id, **body.model_dump(exclude_unset=True))
