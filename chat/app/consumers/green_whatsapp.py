@@ -139,7 +139,7 @@ class GreenWhatsAppListener:
         #    return
 
         if event_type == "incomingMessageReceived":
-            async with di.container() as rc:
+            async with di.transaction() as rc:
                 msg_repo = await rc.get(MessageRepository)
                 chat_service = await rc.get(ChatService)
                 await self._handle_incoming_message(line_id, payload, chat_service, msg_repo)
@@ -309,7 +309,7 @@ class GreenWhatsAppListener:
             log.warning(f"Missing fields in message status: {payload}")
             return
 
-        async with di.container() as rc:
+        async with di.transaction() as rc:
             chat_repo = await rc.get(MessageRepository)
             msg = await chat_repo.get_message_by_channel_msg_id(external_id)
             if status == "failed":
@@ -337,7 +337,7 @@ class GreenWhatsAppListener:
         else:
             return
 
-        async with di.container() as rc:
+        async with di.transaction() as rc:
             db = await rc.get(AsyncSession)
             try:
                 repo = await rc.get(ChannelAccountRepository)

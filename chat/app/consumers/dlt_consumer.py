@@ -88,7 +88,7 @@ async def start_dlt_consumer():
             log.info(f"DLT retry attempt={attempt} conversation_id={conv_id}")
             try:
                 # новая сессия на каждую попытку
-                async with di.container() as rc:
+                async with di.transaction() as rc:
                     chat_service = await rc.get(ChatService)
                     if message.topic == INCOMING_DLT_TOPIC:
                         await process_dlt_incoming(event_data, chat_service)

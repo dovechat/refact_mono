@@ -23,6 +23,7 @@ from infra.email.sender import ManagerSender
 from models.tenants import User
 from repo.user import UserRepository
 from core.invite_tokens import create_invite_token
+from services.access_policy import can_remove_member
 
 log = logging.getLogger(__name__)
 
@@ -92,7 +93,7 @@ class MemberService:
         member = await self.member_repo.get_by_user_and_tenant(user_id, tenant_id)
         if not member:
             raise HTTPException(status_code=404, detail="Member not found")
-        if member.role == "owner":
+        if mnot can_remove_member(member.role):
             raise ValueError("Owner can't be removed")
 
         await self.member_repo.delete(member)

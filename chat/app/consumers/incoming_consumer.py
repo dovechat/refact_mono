@@ -136,7 +136,7 @@ async def process_with_retries(
     last_error: Exception | None = None
     for attempt in range(1, max_retries + 1):
         try:
-            async with di.container() as rc:
+            async with di.transaction() as rc:
                 chat_service = await rc.get(ChatService)
                 await process_message(
                     event_data,

@@ -7,9 +7,10 @@ from fastapi import HTTPException
 from app.repositories.line_repo import LineRepository
 from app.repositories.permission_repo import PermissionRepository
 from repo.line_repo import ChannelAccountRepository
+from services.access_policy import AccessPolicy
+
 
 log = logging.getLogger(__name__)
-
 
 class LineService:
     def __init__(
@@ -23,7 +24,7 @@ class LineService:
         self.channel_repo = channel_repo
 
     async def get_user_lines(self, user_id: uuid.UUID, role: str, tenant_id: uuid.UUID) -> List:
-        if role == "owner":
+        if AccessPolicy(role=role, tenant_id=tenant_id).owner_sees_all_lines():
             log.info(f"Owner {user_id}, all lines for tenant {tenant_id}")
             return await self.line_repo.get_multi(filters={"tenant_id": tenant_id})
         else:
@@ -47,15 +48,12 @@ class LineService:
         if not line:
             raise HTTPException(status_code=404, detail="Line not found")
 
-        if role == "owner":
-            # владелец тенанта видит только линии своего тенанта
-            if line.tenant_id != tenant_id:
-                log.error(f"IDOR: line {line_id} tenant {line.tenant_id} != {tenant_id}")
-                raise HTTPException(status_code=403, detail="Forbidden")
-        else:
+        policy = AccessPolicy(role=role, tenant_id=tenant_id)
+        line_ids = []
+        if not policy.owner_sees_all_lines():
             line_ids = await self.permission_repo.get_user_line_ids(user_id)
-            if not line_ids or line_id not in line_ids:
-                log.error(f"IDOR: user {user_id} has no access to line {line_id}")
-                raise HTTPException(status_code=403, detail="Forbidden")
+        if not policy.can_access_line(line_id, line.tenant_id, line_ids):
+            log.error(f"IDOR: user {user_id} has no access to line {line_id}")
+            raise HTTPException(status_code=403, detail="Forbidden")
 
         return await self.channel_repo.get_multi(filters={"line_id": line_id})

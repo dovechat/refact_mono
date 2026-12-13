@@ -9,9 +9,10 @@ from app.repositories.chat_repo import ChatRepository
 from app.repositories.permission_repo import PermissionRepository
 from core.redis import rdb
 from repo.user import UserRepository
+from services.access_policy import AccessPolicy
+
 
 log = logging.getLogger(__name__)
-
 
 class ConnectionManager:
     """Менеджер WS-соединений.
@@ -64,7 +65,7 @@ class ConnectionManager:
                 await websocket.close(code=1008, reason="Access denied")
                 return False
 
-            if role != "owner":
+            if not AccessPolicy(role=role).owner_sees_all_lines():
                 permission_repo = await rc.get(PermissionRepository)
                 line_ids = await permission_repo.get_user_line_ids(user_uuid)
                 if not line_ids or conv.line_id not in line_ids:

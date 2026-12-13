@@ -131,7 +131,7 @@ class WabaListener:
                 value = changes.get("value", {})
 
                 if "messages" in value:
-                    async with di.container() as rc:
+                    async with di.transaction() as rc:
                         chat_service = await rc.get(ChatService)
                         account_repo = await rc.get(ChannelAccountRepository)
                         await self._handle_incoming_message(
@@ -293,7 +293,7 @@ class WabaListener:
                 continue
             await rdb.set(dedup_key, "1", ex=300)
 
-            async with di.container() as rc:
+            async with di.transaction() as rc:
                 msg_repo = await rc.get(MessageRepository)
                 msg = await msg_repo.get_message_by_channel_msg_id(msg_id)
                 if msg:
@@ -311,7 +311,7 @@ class WabaListener:
 
     async def _get_connection(self, line_id: str) -> WabaConnection:
         if line_id not in self.connections:
-            async with di.container() as rc:
+            async with di.transaction() as rc:
                 repo = await rc.get(ChannelAccountRepository)
                 account = await repo.get_by_line(uuid.UUID(line_id))
                 if not account:

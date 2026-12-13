@@ -21,7 +21,7 @@ async def process_with_retries(event_data: dict) -> tuple[bool, Exception | None
     last_error: Exception | None = None
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            async with di.container() as rc:
+            async with di.transaction() as rc:
                 await (await rc.get(BotService)).process_update(
                     UUID(event_data["line_id"]), event_data["update"]
                 )
