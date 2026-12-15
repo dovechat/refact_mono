@@ -14,7 +14,7 @@ from app.repositories.chat_repo import ChatRepository
 from app.repositories.line_repo import LineRepository as ChatLineRepository
 from app.repositories.message_repo import MessageRepository
 from app.repositories.permission_repo import PermissionRepository
-from core.di import CoreProvider
+from core.database import AsyncSessionLocal
 from repo.conversation_repo import ConversationRepository
 from repo.instance_repo import InstanceRepository
 from repo.line_repo import ChannelAccountRepository, LineRepository
@@ -47,8 +47,16 @@ class ChatProvider(Provider):
     user_repo = provide(UserRepository)
     webhook_service = provide(WebhookService)
 
+    @provide
+    async def provide_session(self) -> AsyncIterator[AsyncSession]:
+        session = AsyncSessionLocal()
+        try:
+            yield session
+        finally:
+            await session.close()
 
-container = make_async_container(CoreProvider(), ChatProvider())
+
+container = make_async_container(ChatProvider())
 
 
 

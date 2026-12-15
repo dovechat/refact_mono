@@ -5,6 +5,7 @@ from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Depends
 
 from app.core.dependencies import check_tenant_access, check_tenant_manager
+from app.core.uow import account_transaction
 from app.schemas.member_schemas import (
     LinePermissionCreate,
     LinePermissionResponse,
@@ -16,6 +17,7 @@ from app.services.member_service import MemberService
 members_router = APIRouter(
     prefix="/tenants/{tenant_id}/members",
     tags=["members"],
+    dependencies=[Depends(account_transaction)],
 )
 
 

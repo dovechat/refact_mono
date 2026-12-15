@@ -50,9 +50,9 @@ DChat — мультитенантный SaaS для общения с клие�
 
 ## Как устроено внутри сервиса
 
-- Слои: `api` (роутеры) -> `services` -> `repositories`. Доступ к БД идёт через
-  UnitOfWork (`core/uow.py` в сервисе): `ChatUoW` в chat содержит `conversations` и
-  `messages`.
+- Слои: `api` (роутеры) -> `services` -> `repositories`. Границу транзакции в сервисе
+  задаёт UnitOfWork (`core/uow.py` в сервисе): в chat это `ChatUoW` (commit при успехе,
+  rollback при исключении, затем закрытие сессии).
 - Образы собираются из корня репозитория: Dockerfile копирует `core`, `infra`, `models`,
   `repo`, `schemas`, `services`, `alembic` и каталог сервиса. В docker-compose весь корень
   монтируется в `/mono`, `PYTHONPATH=/mono`, рабочий каталог `/mono/<сервис>`.

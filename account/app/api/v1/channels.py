@@ -9,6 +9,7 @@ from dishka.integrations.fastapi import FromDishka, inject
 from app.core.dependencies import (
     check_tenant_access,
 )
+from app.core.uow import account_transaction
 from app.schemas.channel_schemas import (
     ChannelAccountResponse,
     CreateWabaSchema,
@@ -29,7 +30,7 @@ auth_scheme = HTTPBearer()
 channel_router = APIRouter(
     tags=["Channels"],
     prefix="/tenants/{tenant_id}/lines/{line_id}/account",
-    dependencies=[Depends(auth_scheme)],
+    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
 )
 
 

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from dishka.integrations.fastapi import FromDishka, inject
 
 from app.core.dependencies import check_tenant_access
+from app.core.uow import account_transaction
 from app.schemas.line_schemas import (
     ChannelCreate,
     ChannelRenew,
@@ -25,7 +26,9 @@ log.setLevel(logging.DEBUG)
 auth_scheme = HTTPBearer()
 
 line_router = APIRouter(
-    tags=["Lines"], prefix="/tenants/{tenant_id}/lines", dependencies=[Depends(auth_scheme)]
+    tags=["Lines"],
+    prefix="/tenants/{tenant_id}/lines",
+    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
 )
 
 # def check_tenant_access(

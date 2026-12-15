@@ -10,6 +10,7 @@ from app.core.dependencies import (
     check_tenant_access,
     require_system_admin,
 )
+from app.core.uow import account_transaction
 from app.schemas.billing_schemas import (
     BalanceAdjust,
     BalanceLedgerResponse,
@@ -30,10 +31,16 @@ log = logging.getLogger("uvicorn.error")
 auth_scheme = HTTPBearer()
 
 billing_router = APIRouter(
-    tags=["Billing"], prefix="/tenants/{tenant_id}/billing", dependencies=[Depends(auth_scheme)]
+    tags=["Billing"],
+    prefix="/tenants/{tenant_id}/billing",
+    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
 )
 
-tariff_router = APIRouter(tags=["Tariffs"], prefix="/tariffs", dependencies=[Depends(auth_scheme)])
+tariff_router = APIRouter(
+    tags=["Tariffs"],
+    prefix="/tariffs",
+    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
+)
 
 
 # === BALANCE ENDPOINTS ===

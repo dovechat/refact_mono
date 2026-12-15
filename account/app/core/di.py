@@ -1,4 +1,6 @@
+from collections.abc import AsyncIterator
 from dishka import Provider, Scope, make_async_container, provide
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.uow import TenantMembershipUoW
 from app.repositories.billing_repo import (
@@ -21,7 +23,7 @@ from app.services.notification_service import NotificationService
 from app.services.tenant_services import RequisitsService, TenantCreateService, TenantService
 from app.services.vk_oauth_service import VKOAuthService
 from app.services.webhook_service import WebhookService
-from core.di import CoreProvider
+from core.database import AsyncSessionLocal
 from repo.conversation_repo import ConversationRepository
 from repo.crm_repo import CrmAccountRepository, CrmSettingsRepository
 from repo.instance_repo import InstanceRepository
@@ -65,5 +67,13 @@ class AccountProvider(Provider):
     vk_oauth_service = provide(VKOAuthService)
     webhook_service = provide(WebhookService)
 
+    @provide
+    async def provide_session(self) -> AsyncIterator[AsyncSession]:
+        session = AsyncSessionLocal()
+        try:
+            yield session
+        finally:
+            await session.close()
 
-container = make_async_container(CoreProvider(), AccountProvider())
+
+container = make_async_container(AccountProvider())

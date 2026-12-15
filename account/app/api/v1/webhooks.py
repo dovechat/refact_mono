@@ -7,12 +7,17 @@ from fastapi.responses import PlainTextResponse
 
 from dishka.integrations.fastapi import FromDishka, inject
 
+from app.core.uow import account_transaction
 from app.services.webhook_service import WebhookService
 from core.config import settings
 
 log = logging.getLogger("uvicorn.error")
 
-router = APIRouter(tags=["Webhooks"], prefix="/webhooks")
+router = APIRouter(
+    tags=["Webhooks"],
+    prefix="/webhooks",
+    dependencies=[Depends(account_transaction)],
+)
 
 
 def check_green_token(request: Request) -> None:

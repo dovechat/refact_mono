@@ -106,7 +106,7 @@ async def test_process_with_retries_succeeds_after_failures(event_data, fake_ses
         return None
 
     with (
-        patch.object(outgoing_consumer.di, "container", fake_session),
+        patch.object(outgoing_consumer.di, "transaction", fake_session),
         patch.object(outgoing_consumer, "process_message", new=AsyncMock(side_effect=flaky)),
         patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()),
     ):
@@ -120,7 +120,7 @@ async def test_process_with_retries_succeeds_after_failures(event_data, fake_ses
 @pytest.mark.asyncio
 async def test_process_with_retries_exhausted(event_data, fake_session):
     with (
-        patch.object(outgoing_consumer.di, "container", fake_session),
+        patch.object(outgoing_consumer.di, "transaction", fake_session),
         patch.object(
             outgoing_consumer, "process_message", new=AsyncMock(side_effect=RuntimeError("boom"))
         ),
@@ -144,7 +144,7 @@ async def test_handle_message_commits_on_success(event_data, fake_session):
     message = make_message("vk_outgoing", event_data)
 
     with (
-        patch.object(outgoing_consumer.di, "container", fake_session),
+        patch.object(outgoing_consumer.di, "transaction", fake_session),
         patch.object(outgoing_consumer, "process_message", new=AsyncMock()),
         patch.object(outgoing_consumer.asyncio, "sleep", new=AsyncMock()),
     ):
@@ -164,7 +164,7 @@ async def test_handle_message_sends_to_dlt_after_retries(event_data, fake_sessio
     message = make_message("vk_outgoing", event_data)
 
     with (
-        patch.object(outgoing_consumer.di, "container", fake_session),
+        patch.object(outgoing_consumer.di, "transaction", fake_session),
         patch.object(
             outgoing_consumer, "process_message", new=AsyncMock(side_effect=RuntimeError("boom"))
         ),

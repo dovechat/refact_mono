@@ -11,6 +11,7 @@ from app.core.dependencies import (
     check_tenant_manager,
     check_tenant_owner,
 )
+from app.core.uow import account_transaction
 from app.schemas.crm_settings_schemas import CrmSettingsUpdate
 from app.schemas.tenant_schemas import (
     BankDetailsRead,
@@ -28,7 +29,11 @@ log = logging.getLogger("uvicorn.error")
 
 auth_scheme = HTTPBearer()
 
-tenant_router = APIRouter(tags=["Tenant"], prefix="/tenant", dependencies=[Depends(auth_scheme)])
+tenant_router = APIRouter(
+    tags=["Tenant"],
+    prefix="/tenant",
+    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
+)
 
 
 @tenant_router.post("/create", response_model=TenantResponse, status_code=201)

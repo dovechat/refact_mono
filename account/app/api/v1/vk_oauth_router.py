@@ -10,6 +10,7 @@ from dishka.integrations.fastapi import FromDishka, inject
 from app.core.dependencies import (
     check_tenant_access,
 )
+from app.core.uow import account_transaction
 from app.schemas.vk_oauth_schemas import VKOAuthConfirmRequest, VKOAuthStartResponse
 from app.services.vk_oauth_service import VKOAuthService
 from core.config import settings
@@ -17,7 +18,9 @@ from core.config import settings
 log = logging.getLogger(__name__)
 
 vk_oauth_router = APIRouter(
-    prefix="/tenants/{tenant_id}/lines/{line_id}/account/vk/oauth", tags=["vk_oauth"]
+    prefix="/tenants/{tenant_id}/lines/{line_id}/account/vk/oauth",
+    tags=["vk_oauth"],
+    dependencies=[Depends(account_transaction)],
 )
 
 

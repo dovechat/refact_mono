@@ -24,6 +24,7 @@ async def process_message(
     event_data: dict,
     chat_service: ChatService,
     crm_client: CrmClient | None = None,
+    after_commit: list | None = None,
 ):
 
     line_id_ = event_data.get("line_id", "")
@@ -100,6 +101,16 @@ async def process_message(
         )
         return
 
+    duplicates = await chat_service.msg_repo.get_multi(
+        filters={
+            "conversation_id": conversation_id,
+            "channel_msg_id": [str(event_data["message"]["id"])],
+        }
+    )
+    if duplicates:
+        log.info(f"Incoming duplicate skipped conversation_id={conversation_id}")
+        return
+
     media = event_data["message"].get("media", [])
 
     message_data = await chat_service.save_incoming_message(
@@ -109,23 +120,41 @@ async def process_message(
         media_items=media,
     )
 
-    if event_type == "message_created" and crm_client:
-        sender = event_data["message"].get("sender") or {}
-        await crm_client.send_to_crm(
-            line_id=line_id_1,
-            conversation_id=conversation_id,
-            client_phone=event_data["peer_phone"],
-            client_name=sender.get("username") or "",
-            text=event_data["message"].get("text") or "",
-            message_id=str(message_data.id),
-            channel_type="telegram_user",
-            media=media,
+    async def notify() -> None:
+        if event_type == "message_created" and crm_client:
+            sender = event_data["message"].get("sender") or {}
+            await crm_client.send_to_crm(
+                line_id=line_id_1,
+                conversation_id=conversation_id,
+                client_phone=event_data["peer_phone"],
+                client_name=sender.get("username") or "",
+                text=event_data["message"].get("text") or "",
+                message_id=str(message_data.id),
+                channel_type="telegram_user",
+                media=media,
+            )
+        await manager.send_new_message(
+            conversation_id,
+            message_data.model_dump(mode="json"),
         )
 
-    await manager.send_new_message(
-        conversation_id,
-        message_data.model_dump(mode="json"),
-    )
+    if after_commit is None:
+        await notify()
+    else:
+        after_commit.append(notify)
+
+
+async def _run_after_commit(actions: list) -> None:
+    """События в CRM и websocket после commit; сбой не откатывает сообщение."""
+    for action in actions:
+        try:
+            await action()
+        except Exception as e:
+            log.error(
+                "\n\n !!! --- ERROR --- !!! "
+                "mono/chat/app/consumers/incoming_consumer.py "
+                f"_run_after_commit action failed e={e}\n\n"
+            )
 
 
 async def process_with_retries(
@@ -135,6 +164,7 @@ async def process_with_retries(
     """Попытки обработки входящего сообщения (каждая — в новой сессии БД)."""
     last_error: Exception | None = None
     for attempt in range(1, max_retries + 1):
+        after_commit: list = []
         try:
             async with di.transaction() as rc:
                 chat_service = await rc.get(ChatService)
@@ -142,8 +172,11 @@ async def process_with_retries(
                     event_data,
                     chat_service,
                     get_crm_client(),
+                    after_commit,
                 )
+            await _run_after_commit(after_commit)
             return True, None
+
         except Exception as e:
             last_error = e
             log.error(

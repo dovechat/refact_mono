@@ -7,6 +7,7 @@ from fastapi.security import HTTPBearer
 from dishka.integrations.fastapi import FromDishka, inject
 
 from app.core.dependencies import check_tenant_access
+from app.core.uow import account_transaction
 from app.schemas.notification_schemas import (
     NotificationLogResponse,
     NotificationSettingsCreate,
@@ -23,7 +24,7 @@ auth_scheme = HTTPBearer()
 router = APIRouter(
     tags=["Notifications"],
     prefix="/tenants/{tenant_id}/notifications",
-    dependencies=[Depends(auth_scheme)],
+    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
 )
 
 

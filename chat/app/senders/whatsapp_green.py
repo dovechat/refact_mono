@@ -2,7 +2,6 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.consumers.green_whatsapp import GreenWhatsAppConnection
 from app.schemas.chat_schemas import MessageCreate
 from app.senders.base import BaseSender
 from services.storage_service import StorageService
@@ -26,6 +25,7 @@ class WhatsAppGreenSender(BaseSender):
         return result.get("idMessage") if result else None
 
     async def send(self, data: MessageCreate, db: AsyncSession = None) -> dict:
+        from app.consumers.green_whatsapp import GreenWhatsAppConnection
         conn = GreenWhatsAppConnection(
             id_instance=self.creds["id_instance"],
             api_token=self.creds["api_token"],
@@ -49,6 +49,7 @@ class WhatsAppGreenSender(BaseSender):
             return await conn.send_message(chat_id, data.text)
 
     async def edit(self, channel_msg_id: str, phone: str, text: str) -> dict:
+        from app.consumers.green_whatsapp import GreenWhatsAppConnection
         conn = GreenWhatsAppConnection(
             id_instance=self.creds["id_instance"],
             api_token=self.creds["api_token"],
@@ -59,6 +60,7 @@ class WhatsAppGreenSender(BaseSender):
         return await conn.edit_message(chat_id, channel_msg_id, text)
 
     async def delete(self, channel_msg_id: str, phone: str) -> dict:
+        from app.consumers.green_whatsapp import GreenWhatsAppConnection
         conn = GreenWhatsAppConnection(
             id_instance=self.creds["id_instance"],
             api_token=self.creds["api_token"],

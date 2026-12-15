@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+
+from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.membership_repo import MembershipRepository
@@ -31,3 +34,10 @@ class TenantMembershipUoW(UnitOfWork):
         # MembershipRepository needs model AND session
         self.tenants = TenantRepository(self.session)
         self.memberships = MembershipRepository(self.session)
+
+
+async def account_transaction(request: Request) -> AsyncIterator[None]:
+    """Граница транзакции запроса: commit при успехе, rollback при исключении."""
+    session = await request.state.dishka_container.get(AsyncSession)
+    async with UnitOfWork(session):
+        yield

@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
@@ -70,7 +71,12 @@ class Message(Base):
     created_at = Column(DateTime, server_default=func.now(), index=True)
     media = relationship("Media", lazy="selectin", cascade="all, delete-orphan")
 
-    __table_args__ = (Index("ix_messages_conversation_created", "conversation_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        UniqueConstraint(
+            "conversation_id", "channel_msg_id", name="uq_messages_conversation_channel_msg"
+        ),
+    )
 
 
 class MessageStatusEvent(Base):

@@ -53,8 +53,12 @@ DChat — мультитенантный SaaS для общения с клие�
 
 - Слои: `api` (роутеры) -> `services` -> `repositories`. Зависимости в chat собирает dishka:
   провайдеры в `chat/app/core/di.py` (`ChatProvider`, `container`). В роутах `@inject` и
-  `FromDishka[X]`, в консьюмерах `async with di.container() as rc` и `rc.get(X)`. UnitOfWork
-  (`core/uow.py`) используется в admin и account; `ChatUoW` в chat нигде не применяется.
+    `FromDishka[X]`, в консьюмерах `async with di.transaction() as rc` и `rc.get(X)`. Роуты
+  chat (`chat/app/api/v1/chat.py`, `webhooks.py`) обёрнуты в `Depends(chat_transaction)`
+  (`chat/app/core/uow.py`): commit при успехе, rollback при исключении. Сессия `AsyncSession`
+  в chat без автокоммита (`ChatProvider.provide_session`). UnitOfWork (`core/uow.py`)
+  используется в admin и account. Роутеры account обёрнуты в `Depends(account_transaction)`
+  (`account/app/core/uow.py`), сессия account без автокоммита (`AccountProvider.provide_session`).
 - Образы собираются из корня репозитория: Dockerfile копирует `core`, `infra`, `models`,
   `repo`, `schemas`, `services`, `alembic` и каталог сервиса. В docker-compose весь корень
   монтируется в `/mono`, `PYTHONPATH=/mono`, рабочий каталог `/mono/<сервис>`.

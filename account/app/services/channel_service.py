@@ -248,38 +248,6 @@ class ChannelAccountService:
             updated_at=updated.updated_at.isoformat() if updated.updated_at else None,
         )
 
-    """
-    async def update_whatsapp_green(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
-            id_instance: str,
-            api_token: str
-    ) -> ChannelAccountResponse:
-        await self._verify_line_exists(line_id, tenant_id)
-        credentials = {"id_instance": id_instance, "api_token": api_token}
-        encrypted = self._encrypt_credentials(credentials)
-        account = await self.channel_repo.get_by_line_and_type(line_id, ChannelType.whatsapp_green)
-        if account:
-            updated = await self.channel_repo.update_account(
-                account, credentials_encrypted=encrypted
-            )
-        else:
-            updated = await self.channel_repo.create_account(
-                line_id=line_id,
-                channel_type=ChannelType.whatsapp_green,
-                credentials_encrypted=encrypted
-            )
-        await self.instance_repo.update_by_line(line_id=line_id, external_id=str(id_instance))
-        await self._set_green_webhook(line_id, id_instance, api_token)
-        return ChannelAccountResponse(
-            id=updated.id,
-            line_id=updated.line_id,
-            channel_type=updated.channel_type,
-            state_json=updated.state_json,
-            updated_at=updated.updated_at.isoformat() if updated.updated_at else None
-        )
-        """
 
     async def _check_can_bind_instance(self, instance: Instance | None, line_id: uuid.UUID) -> None:
         if not instance or instance.provider.value != "green":
@@ -712,34 +680,3 @@ class ChannelAccountService:
             state_json=updated.state_json,
             updated_at=updated.updated_at.isoformat() if updated.updated_at else None,
         )
-
-    '''
-    Needs to move to connector service, it's shouldn't belong to account service 
-    async def update_state(
-            self,
-            line_id: uuid.UUID,
-            tenant_id: uuid.UUID,
-            state_json: dict
-    ) -> ChannelAccountResponse:
-        """Update only state_json (e.g., connection status)"""
-        line = await self.line_repo.get_line_by_id(line_id, tenant_id)
-        if not line:
-            raise HTTPException(status_code=404, detail="Line not found")
-
-        account = await self.channel_repo.get_by_line(line_id)
-        if not account:
-            raise HTTPException(status_code=404, detail="Channel account not found")
-
-        updated = await self.channel_repo.update_account(
-            account,
-            state_json=state_json
-        )
-
-        return ChannelAccountResponse(
-            id=updated.id,
-            line_id=updated.line_id,
-            channel_type=line.channel_type,
-            state_json=updated.state_json,
-            updated_at=updated.updated_at.isoformat() if updated.updated_at else None
-        )
-    '''
