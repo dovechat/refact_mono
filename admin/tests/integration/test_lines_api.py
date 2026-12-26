@@ -98,9 +98,7 @@ class TestExtendLineAPI:
         )
 
         assert response.status_code == 200
-        assert (
-            "30" in response.json()["message"] or "extended" in response.json()["message"].lower()
-        )
+        assert "30" in response.json()["message"] or "extended" in response.json()["message"].lower()
 
     async def test_extend_expired_line(self, client, admin_headers, expired_line):
         response = await client.post(

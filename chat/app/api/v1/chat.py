@@ -22,6 +22,7 @@ from app.core.crm_flag import require_crm_enabled
 from app.core.dependencies import (
     require_internal_token,
 )
+from app.core.uow import chat_transaction
 from app.core.kafka_producer import MAX_FILE_SIZE, kafka_producer
 from app.schemas.chat_schemas import (
     ConversationCloseRequest,
@@ -46,7 +47,7 @@ from schemas.auth_schemas import UserContext
 
 log = logging.getLogger("uvicorn.error")
 
-router = APIRouter(tags=["Chat"])
+router = APIRouter(tags=["Chat"], dependencies=[Depends(chat_transaction)])
 
 
 async def _enqueue_outgoing(

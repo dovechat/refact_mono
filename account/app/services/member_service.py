@@ -93,7 +93,7 @@ class MemberService:
         member = await self.member_repo.get_by_user_and_tenant(user_id, tenant_id)
         if not member:
             raise HTTPException(status_code=404, detail="Member not found")
-        if mnot can_remove_member(member.role):
+        if not can_remove_member(member.role):
             raise ValueError("Owner can't be removed")
 
         await self.member_repo.delete(member)

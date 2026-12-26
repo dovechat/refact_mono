@@ -72,6 +72,9 @@ async def test_process_message_sends_when_not_sent_yet(event_data):
 async def test_process_message_edit_action(event_data):
     chat_service = MagicMock()
     chat_service.edit_outgoing_message = AsyncMock()
+    chat_service.msg_repo.get_by_id = AsyncMock(
+        return_value=SimpleNamespace(id=event_data["message_id"], text="old")
+    )
     event_data["action"] = "edit"
     event_data["line_id"] = str(uuid.uuid4())
 
@@ -84,6 +87,9 @@ async def test_process_message_edit_action(event_data):
 async def test_process_message_delete_action(event_data):
     chat_service = MagicMock()
     chat_service.delete_message = AsyncMock()
+    chat_service.msg_repo.get_by_id = AsyncMock(
+        return_value=SimpleNamespace(id=event_data["message_id"])
+    )
     event_data["action"] = "delete"
     event_data["line_id"] = str(uuid.uuid4())
 

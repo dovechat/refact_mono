@@ -4,7 +4,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.core.dependencies import AdminUser, LineService
+from dishka.integrations.fastapi import FromDishka, inject
+
+from app.core.dependencies import AdminUser
 from app.schemas.admin_schemas import (
     ExtendLineRequest,
     LineListResponse,
@@ -12,13 +14,15 @@ from app.schemas.admin_schemas import (
     MessageResponse,
     SetLineStatusRequest,
 )
+from app.services.line_service import AdminLineService
 
 router = APIRouter(prefix="/lines", tags=["Admin — Lines"])
 
 
 @router.get("", response_model=LineListResponse)
+@inject
 async def list_lines(
-    service: LineService,
+    service: FromDishka[AdminLineService],
     admin: AdminUser,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
@@ -40,9 +44,10 @@ async def list_lines(
 
 
 @router.get("/{line_id}", response_model=LineOut)
+@inject
 async def get_line(
     line_id: UUID,
-    service: LineService,
+    service: FromDishka[AdminLineService],
     admin: AdminUser,
 ):
     """Детали линии."""
@@ -50,10 +55,11 @@ async def get_line(
 
 
 @router.patch("/{line_id}/status", response_model=MessageResponse)
+@inject
 async def set_line_status(
     line_id: UUID,
     request: SetLineStatusRequest,
-    service: LineService,
+    service: FromDishka[AdminLineService],
     admin: AdminUser,
 ):
     """
@@ -64,10 +70,11 @@ async def set_line_status(
 
 
 @router.post("/{line_id}/extend", response_model=MessageResponse)
+@inject
 async def extend_line(
     line_id: UUID,
     request: ExtendLineRequest,
-    service: LineService,
+    service: FromDishka[AdminLineService],
     admin: AdminUser,
 ):
     """Продлить срок действия линии на указанное количество дней."""

@@ -44,7 +44,14 @@ def channel_acc():
 
 @pytest.fixture
 def chat_service(mock_db):
-    return make_chat_service(mock_db)
+    service = make_chat_service(mock_db)
+    service.db.begin_nested = MagicMock(
+        side_effect=lambda: MagicMock(
+            __aenter__=AsyncMock(return_value=None),
+            __aexit__=AsyncMock(return_value=False),
+        )
+    )
+    return service
 
 
 @pytest.fixture
@@ -185,8 +192,9 @@ class TestChatService:
             mock_rdb.get = AsyncMock(return_value=None)
             mock_rdb.set = AsyncMock()
             # ошибка создания медиа пробрасывается наверх (сообщение не сохраняется частично)
-            with pytest.raises(Exception):
-                await chat_service.conv_msg(message_create_data, current_user)
+            await chat_service.conv_msg(message_create_data, current_user)
+
+        chat_service.media_repo.create.assert_awaited_once()
 
     # --- _init_sender ---
     @pytest.mark.asyncio
@@ -1115,7 +1123,8 @@ class TestChatService:
 
             await chat_service._process_queue_outgoing("vk", data, current_user)
 
-        chat_service.db.rollback.assert_called_once()
+        chat_service.media_repo.create.assert_awaited_once()
+        chat_service.db.rollback.assert_not_called()
 
     # --- get_conversations_filtered happy path ---
     @pytest.mark.asyncio

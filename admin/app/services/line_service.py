@@ -115,11 +115,7 @@ class AdminLineService:
 
         channels = await self._uow.channels.get_multi(filters={"line_id": line_id})
         max_expires = max((ch.expires_at for ch in channels if ch.expires_at), default=None)
-        base = (
-            max_expires
-            if max_expires and max_expires > datetime.now(timezone.utc)
-            else datetime.now(timezone.utc)
-        )
+        base = max_expires if max_expires and max_expires > datetime.now(timezone.utc) else datetime.now(timezone.utc)
         new_expires = base + timedelta(days=request.days)
 
         await self._uow.lines.extend_line(line, new_expires)
@@ -134,8 +130,5 @@ class AdminLineService:
             details={"days": request.days, "new_expires_at": new_expires.isoformat()},
         )
 
-        log.info(
-            f"Admin {actor_id}: line {line_id} extended by {request.days}d, "
-            f"new expires {new_expires}"
-        )
+        log.info(f"Admin {actor_id}: line {line_id} extended by {request.days}d, new expires {new_expires}")
         return MessageResponse(message=f"Line extended until {new_expires.date()}")

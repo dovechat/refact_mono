@@ -6,7 +6,7 @@ from uuid import UUID
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
-from app.consumers.incoming_consumer import DLT_TOPIC, MAX_RETRIES
+from app.consumers.incoming_consumer import DLT_TOPIC, MAX_RETRIES, _run_after_commit
 from app.core.kafka_producer import BOT_INCOMING_TOPIC
 from app.core.log_filter import install_log_masking
 from app.services.bot_service import BotService
@@ -20,11 +20,13 @@ async def process_with_retries(event_data: dict) -> tuple[bool, Exception | None
     """Попытки обработки апдейта бота (каждая в новой сессии БД)."""
     last_error: Exception | None = None
     for attempt in range(1, MAX_RETRIES + 1):
+        after_commit: list = []
         try:
             async with di.transaction() as rc:
                 await (await rc.get(BotService)).process_update(
-                    UUID(event_data["line_id"]), event_data["update"]
+                    UUID(event_data["line_id"]), event_data["update"], after_commit
                 )
+            await _run_after_commit(after_commit)
             return True, None
         except Exception as e:
             last_error = e

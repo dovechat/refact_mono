@@ -43,7 +43,9 @@ class BotService:
         self.membership_repo = membership_repo
         self.storage = storage
 
-    async def _handle_edited_message(self, line_id: uuid.UUID, line, edited: dict):
+    async def _handle_edited_message(
+        self, line_id: uuid.UUID, line, edited: dict, after_commit: list | None = None
+    ):
         chat = edited.get("chat", {})
         chat_id = chat.get("id")
         message_id = edited.get("message_id")
@@ -73,27 +75,37 @@ class BotService:
         db_message = messages[0]
         await self.msg_repo.update(db_message, text=text)
 
-        await websocket_manager.manager.send_message_update(
-            str(conversation.id),
-            {
-                "type": "edit",
-                "message_id": str(db_message.id),
-                "text": text,
-            },
-        )
+        conversation_id = conversation.id
+        db_message_id = str(db_message.id)
+        line_pk = line.id
 
-        crm_client = get_crm_client()
-        if crm_client:
-            try:
-                await crm_client.edit_to_crm(
-                    line_id=line.id,
-                    conversation_id=conversation.id,
-                    message_id=str(db_message.id),
-                    text=text,
-                    channel_type="telegram_bot",
-                )
-            except Exception as e:
-                log.error(f"_handle_edited_message: edit_to_crm failed: {e}")
+        async def notify() -> None:
+            await websocket_manager.manager.send_message_update(
+                str(conversation_id),
+                {
+                    "type": "edit",
+                    "message_id": db_message_id,
+                    "text": text,
+                },
+            )
+
+            crm_client = get_crm_client()
+            if crm_client:
+                try:
+                    await crm_client.edit_to_crm(
+                        line_id=line_pk,
+                        conversation_id=conversation_id,
+                        message_id=db_message_id,
+                        text=text,
+                        channel_type="telegram_bot",
+                    )
+                except Exception as e:
+                    log.error(f"_handle_edited_message: edit_to_crm failed: {e}")
+
+        if after_commit is None:
+            await notify()
+        else:
+            after_commit.append(notify)
 
         return {"ok": True}
 
@@ -133,7 +145,12 @@ class BotService:
             )
             raise HTTPException(status_code=503, detail="Queue unavailable")
 
-    async def process_update(self, line_id: uuid.UUID, update_data: dict):
+    async def process_update(
+        self,
+        line_id: uuid.UUID,
+        update_data: dict,
+        after_commit: list | None = None,
+    ):
         """Handle incoming update from Telegram Bot API"""
         # Get line and bot token
 
@@ -155,7 +172,7 @@ class BotService:
 
                 edited = update_data.get("edited_message")
                 if edited:
-                    await self._handle_edited_message(line_id, line, edited)
+                    await self._handle_edited_message(line_id, line, edited, after_commit)
                     return {"ok": True}
 
                 # Extract message data
@@ -186,6 +203,16 @@ class BotService:
                     f"is_new={is_new} conversation_id={conversation.id} "
                     f"chat_id={chat_id} line_id={line_id}"
                 )
+
+                duplicates = await self.msg_repo.get_multi(
+                    filters={
+                        "conversation_id": conversation.id,
+                        "channel_msg_id": [str(message_id)],
+                    }
+                )
+                if duplicates:
+                    log.info(f"Bot duplicate skipped conversation_id={conversation.id}")
+                    return {"ok": True}
 
                 # Get bot token from line credentials
                 bot_token = creds["bot_token"]
@@ -239,13 +266,19 @@ class BotService:
                         }
                     ]
 
-                if is_new:
-                    members = await self.membership_repo.get_by_tenant(line.tenant_id)
-                    for m in members:
+                conversation_id = conversation.id
+                db_message_id = str(db_message.id)
+                members = (
+                    await self.membership_repo.get_by_tenant(line.tenant_id) if is_new else []
+                )
+                member_ids = [str(m.user_id) for m in members]
+
+                async def notify() -> None:
+                    for member_id in member_ids:
                         await websocket_manager.manager.send_new_conversation(
-                            str(m.user_id),
+                            member_id,
                             {
-                                "id": str(conversation.id),
+                                "id": str(conversation_id),
                                 "line_id": str(line_id),
                                 "channel_type": "telegram_bot",
                                 "client_phone": str(chat_id),
@@ -253,33 +286,42 @@ class BotService:
                             },
                         )
 
-                await websocket_manager.manager.send_new_message(str(conversation.id), ws_message)
-                log.info("send_new_message done")
+                    await websocket_manager.manager.send_new_message(
+                        str(conversation_id), ws_message
+                    )
+                    log.info("send_new_message done")
 
-                crm_client = get_crm_client()
-                if crm_client:
-                    try:
-                        await crm_client.send_to_crm(
-                            line_id=line_id,
-                            conversation_id=conversation.id,
-                            client_phone=str(message.get("from", {}).get("id") or chat_id),
-                            client_name=chat.get("first_name") or "",
-                            text=text or "",
-                            message_id=str(db_message.id),
-                            channel_type="telegram_bot",
-                            media=[
-                                {
-                                    "id": str(media_id),
-                                    "file_name": file_name,
-                                    "mime_type": mime_type,
-                                    "file_size": file_size,
-                                }
-                            ]
-                            if media_id
-                            else [],
-                        )
-                    except Exception as e:
-                        log.error(f"CRM send_to_crm failed: {e}")
+                    crm_client = get_crm_client()
+                    if crm_client:
+                        try:
+                            await crm_client.send_to_crm(
+                                line_id=line_id,
+                                conversation_id=conversation_id,
+                                client_phone=str(
+                                    message.get("from", {}).get("id") or chat_id
+                                ),
+                                client_name=chat.get("first_name") or "",
+                                text=text or "",
+                                message_id=db_message_id,
+                                channel_type="telegram_bot",
+                                media=[
+                                    {
+                                        "id": str(media_id),
+                                        "file_name": file_name,
+                                        "mime_type": mime_type,
+                                        "file_size": file_size,
+                                    }
+                                ]
+                                if media_id
+                                else [],
+                            )
+                        except Exception as e:
+                            log.error(f"CRM send_to_crm failed: {e}")
+
+                if after_commit is None:
+                    await notify()
+                else:
+                    after_commit.append(notify)
 
             webhook_errors_total.labels(channel_type="telegram_bot", status="success").inc()
             return {"ok": True}

@@ -49,56 +49,64 @@ async def process_message(
         )
 
     elif event_type == "message_edit":
-        try:
-            messages = await chat_service.msg_repo.get_multi(
-                filters={
-                    "conversation_id": conversation_id,
-                    "channel_msg_id": [str(event_data["message"]["id"])],
-                }
-            )
-            if crm_client and messages:
-                message = messages[0]
-                await crm_client.edit_to_crm(
-                    line_id=line_id_1,
-                    conversation_id=conversation_id,
-                    message_id=str(message.id),
-                    text=event_data["message"].get("text") or "",
-                    channel_type="telegram_user",
-                )
-        except Exception as e:
-            log.error(f"CRM edit_to_crm failed: {e}")
+        messages = await chat_service.msg_repo.get_multi(
+            filters={
+                "conversation_id": conversation_id,
+                "channel_msg_id": [str(event_data["message"]["id"])],
+            }
+        )
+        db_id = str(messages[0].id) if messages else None
         await chat_service.edit_message(
             conversation_id=conversation_id,
             channel_msg_id=str(event_data["message"]["id"]),
             text=event_data["message"].get("text"),
         )
+
+        async def notify_edit() -> None:
+            await crm_client.edit_to_crm(
+                line_id=line_id_1,
+                conversation_id=conversation_id,
+                message_id=db_id,
+                text=event_data["message"].get("text") or "",
+                channel_type="telegram_user",
+            )
+
+        if crm_client and db_id:
+            if after_commit is None:
+                await _run_after_commit([notify_edit])
+            else:
+                after_commit.append(notify_edit)
         return
 
     elif event_type == "message_delete":
-        try:
-            messages = await chat_service.msg_repo.get_multi(
-                filters={
-                    "conversation_id": conversation_id,
-                    "channel_msg_id": [str(i) for i in event_data["message_ids"]],
-                }
-            )
+        channel_msg_ids = [str(i) for i in event_data["message_ids"]]
+        messages = await chat_service.msg_repo.get_multi(
+            filters={
+                "conversation_id": conversation_id,
+                "channel_msg_id": channel_msg_ids,
+            }
+        )
+        db_ids = [str(m.id) for m in messages]
+        await chat_service.delete_incoming_message(
+            conversation_id=conversation_id,
+            channel_msg_ids=channel_msg_ids,
+        )
 
-            for message in messages if crm_client else []:
+        async def notify_delete() -> None:
+            for db_id in db_ids:
                 await crm_client.delete_from_crm(
                     line_id=line_id_1,
                     conversation_id=conversation_id,
                     client_phone="",
-                    message_id=str(message.id),
+                    message_id=db_id,
                     channel_type="telegram_user",
                 )
 
-        except Exception as e:
-            log.error(f"CRM delete_from_crm failed: {e}")
-
-        await chat_service.delete_incoming_message(
-            conversation_id=conversation_id,
-            channel_msg_ids=[str(i) for i in event_data["message_ids"]],
-        )
+        if crm_client and db_ids:
+            if after_commit is None:
+                await _run_after_commit([notify_delete])
+            else:
+                after_commit.append(notify_delete)
         return
 
     duplicates = await chat_service.msg_repo.get_multi(

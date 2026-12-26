@@ -6,6 +6,7 @@ import uuid
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
+from app.consumers.incoming_consumer import _run_after_commit
 from app.core.log_filter import install_log_masking
 from app.schemas.chat_schemas import MessageCreate
 from app.services.chat_service import ChatService
@@ -26,8 +27,13 @@ async def process_message(
     channel_type: str,
     chat_service: ChatService,
     crm_client: CrmClient | None = None,
+    after_commit: list | None = None,
 ):
     if event_data.get("action") == "edit":
+        existing = await chat_service.msg_repo.get_by_id(event_data["message_id"])
+        if existing and existing.text == event_data["text"]:
+            log.info(f"outgoing_consumer: message {event_data['message_id']} edited, skip")
+            return        
         current_user = UserContext(
             id=uuid.UUID(event_data["user_id"]),
             email=event_data["user_email"],
@@ -39,10 +45,15 @@ async def process_message(
             phone=event_data["phone"],
             line_id=uuid.UUID(event_data["line_id"]),
             channel_type=channel_type,
+            after_commit=after_commit,
         )
         return
 
     if event_data.get("action") == "delete":
+        existing = await chat_service.msg_repo.get_by_id(event_data["message_id"])
+        if not existing:
+            log.info(f"outgoing_consumer: message {event_data['message_id']} deleted, skip")
+            return        
         current_user = UserContext(
             id=uuid.UUID(event_data["user_id"]),
             email=event_data["user_email"],
@@ -54,6 +65,7 @@ async def process_message(
             line_id=uuid.UUID(event_data["line_id"]),
             channel_type=channel_type,
             crm_client=crm_client,
+            after_commit=after_commit,
         )
         return
 
@@ -102,10 +114,14 @@ async def process_with_retries(
     """
     last_error: Exception | None = None
     for attempt in range(1, max_retries + 1):
+        after_commit: list = []
         try:
             async with di.transaction() as rc:
                 chat_service = await rc.get(ChatService)
-                await process_message(event_data, channel_type, chat_service, get_crm_client())
+                await process_message(
+                    event_data, channel_type, chat_service, get_crm_client(), after_commit
+                )
+            await _run_after_commit(after_commit)
             return True, None
         except Exception as e:
             last_error = e

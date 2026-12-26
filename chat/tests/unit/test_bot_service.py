@@ -143,7 +143,8 @@ async def test_process_update_edited_message_delegates(mock_decrypt):
         service, "_handle_edited_message", new=AsyncMock(return_value={"ok": True})
     ) as mock_edit:
         result = await service.process_update(line.id, {"edited_message": edited})
-    mock_edit.assert_called_once_with(line.id, line, edited)
+    mock_edit.assert_called_once()
+    assert mock_edit.call_args.args[:3] == (line.id, line, edited)
     assert result == {"ok": True}
 
 
@@ -180,6 +181,7 @@ async def test_process_update_success_existing_conversation(
     service.conv_repo.get_or_create_by_chat_id = AsyncMock(return_value=(conversation, False))
     db_message = make_db_message()
     service.msg_repo.create_message = AsyncMock(return_value=db_message)
+    service.msg_repo.get_multi = AsyncMock(return_value=[])
     mock_manager.send_new_message = AsyncMock()
     mock_get_crm.return_value.send_to_crm = AsyncMock(return_value=None)
 
@@ -213,6 +215,7 @@ async def test_process_update_new_conversation_notifies_members(
     service.conv_repo.get_or_create_by_chat_id = AsyncMock(return_value=(conversation, True))
     db_message = make_db_message()
     service.msg_repo.create_message = AsyncMock(return_value=db_message)
+    service.msg_repo.get_multi = AsyncMock(return_value=[])
     member = SimpleNamespace(user_id=uuid.uuid4())
     service.membership_repo.get_by_tenant = AsyncMock(return_value=[member])
     mock_manager.send_new_conversation = AsyncMock()
@@ -242,6 +245,7 @@ async def test_process_update_with_media(mock_decrypt, mock_manager, mock_get_cr
     service.conv_repo.get_or_create_by_chat_id = AsyncMock(return_value=(conversation, False))
     db_message = make_db_message()
     service.msg_repo.create_message = AsyncMock(return_value=db_message)
+    service.msg_repo.get_multi = AsyncMock(return_value=[])
     mock_manager.send_new_message = AsyncMock()
     mock_get_crm.return_value.send_to_crm = AsyncMock(return_value=None)
 

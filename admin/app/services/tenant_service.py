@@ -37,9 +37,7 @@ class AdminTenantService:
         email: str | None,
         actor_id: UUID,
     ) -> UserListResponse:
-        users = await self._uow.users.get_all_users(
-            skip=skip, limit=limit, role=role, status=status, email=email
-        )
+        users = await self._uow.users.get_all_users(skip=skip, limit=limit, role=role, status=status, email=email)
         total = await self._uow.users.count_users(role=role, status=status)
 
         return UserListResponse(
@@ -78,9 +76,7 @@ class AdminTenantService:
             },
         )
 
-        log.info(
-            f"Admin {actor_id}: user {user_id} status changed {old_status} → {request.status.value}"
-        )
+        log.info(f"Admin {actor_id}: user {user_id} status changed {old_status} → {request.status.value}")
         return MessageResponse(message=f"User status updated to {request.status.value}")
 
     async def reset_password(
@@ -172,14 +168,10 @@ class AdminTenantService:
             },
         )
 
-        log.info(
-            f"Admin {actor_id}: tenant {tenant_id} status {old_status} → {request.status.value}"
-        )
+        log.info(f"Admin {actor_id}: tenant {tenant_id} status {old_status} → {request.status.value}")
         return MessageResponse(message=f"Статус компании изменён на {request.status.value}")
 
-    async def update_tenant(
-        self, tenant_id: UUID, request: UpdateTenantRequest, actor_id: UUID
-    ) -> TenantOut:
+    async def update_tenant(self, tenant_id: UUID, request: UpdateTenantRequest, actor_id: UUID) -> TenantOut:
         tenant = await self._uow.tenants.get_by_id(tenant_id)
         if not tenant:
             raise HTTPException(status_code=404, detail="Компания не найдена")

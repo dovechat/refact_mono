@@ -2,10 +2,11 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
-from fastapi.security import HTTPBearer
+from fastapi import APIRouter, Query, status
 
-from app.core.dependencies import AdminUser, get_billing_service
+from dishka.integrations.fastapi import FromDishka, inject
+
+from app.core.dependencies import AdminUser
 from app.schemas.admin_schemas import (
     AdjustmentRequest,
     BalanceOut,
@@ -19,20 +20,19 @@ from app.schemas.admin_schemas import (
 from app.services.billing_service import AdminBillingService
 
 router = APIRouter(prefix="/billing", tags=["Admin — Billing"])
-auth_scheme = HTTPBearer()
 
 tariff_router = APIRouter(
     tags=["Tariffs"],
     prefix="/tariffs",
-    dependencies=[Depends(auth_scheme)],
     redirect_slashes=False,
 )
 
 
 @router.get("/ledger", response_model=LedgerListResponse)
+@inject
 async def get_ledger(
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service),
+    billing_service: FromDishka[AdminBillingService],
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     tenant_id: uuid.UUID | None = Query(None),
@@ -57,21 +57,23 @@ async def get_ledger(
 
 
 @router.get("/balance/{tenant_id}", response_model=BalanceOut)
+@inject
 async def get_tenant_balance(
     tenant_id: uuid.UUID,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service),
+    billing_service: FromDishka[AdminBillingService],
 ):
     """Текущий баланс тенанта (main + bonus)."""
     return await billing_service.get_balance(tenant_id, actor_id=uuid.UUID(admin["sub"]))
 
 
 @router.post("/adjustment/{tenant_id}", response_model=MessageResponse)
+@inject
 async def create_adjustment(
     tenant_id: uuid.UUID,
     request: AdjustmentRequest,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service),
+    billing_service: FromDishka[AdminBillingService],
 ):
     """
     Ручная корректировка баланса тенанта администратором.
@@ -86,9 +88,8 @@ async def create_adjustment(
 
 
 @router.get("/tenants", response_model=list[TenantShortOut])
-async def list_tenants(
-    admin: AdminUser, billing_service: AdminBillingService = Depends(get_billing_service)
-):
+@inject
+async def list_tenants(admin: AdminUser, billing_service: FromDishka[AdminBillingService]):
     return await billing_service.get_tenants()
 
 
@@ -96,18 +97,18 @@ async def list_tenants(
 
 
 @tariff_router.get("", response_model=list[TariffResponse])
-async def get_tariffs(
-    admin: AdminUser, billing_service: AdminBillingService = Depends(get_billing_service)
-) -> list[TariffResponse]:
+@inject
+async def get_tariffs(admin: AdminUser, billing_service: FromDishka[AdminBillingService]) -> list[TariffResponse]:
     """Get all active tariffs"""
     return await billing_service.get_tariffs()
 
 
 @tariff_router.post("", response_model=TariffResponse, status_code=status.HTTP_201_CREATED)
+@inject
 async def create_tariff(
     data: TariffCreate,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service),
+    billing_service: FromDishka[AdminBillingService],
 ) -> TariffResponse:
     """Create new tariff (admin only)"""
     return await billing_service.create_tariff(
@@ -117,11 +118,12 @@ async def create_tariff(
 
 
 @tariff_router.patch("/{tariff_id}", response_model=TariffResponse)
+@inject
 async def update_tariff(
     tariff_id: uuid.UUID,
     data: TariffUpdate,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service),
+    billing_service: FromDishka[AdminBillingService],
 ) -> TariffResponse:
     """Update tariff (admin only)"""
     return await billing_service.update_tariff(
@@ -132,10 +134,11 @@ async def update_tariff(
 
 
 @tariff_router.delete("/{tariff_id}", status_code=204)
+@inject
 async def delete_tariff(
     tariff_id: uuid.UUID,
     admin: AdminUser,
-    billing_service: AdminBillingService = Depends(get_billing_service),
+    billing_service: FromDishka[AdminBillingService],
 ):
     await billing_service.delete_tariff(
         tariff_id,

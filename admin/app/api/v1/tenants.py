@@ -2,9 +2,10 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
+from dishka.integrations.fastapi import FromDishka, inject
 
-from app.core.dependencies import AdminUser, get_tenant_service
+from app.core.dependencies import AdminUser
 from app.schemas.admin_schemas import (
     MessageResponse,
     SetTenantStatusRequest,
@@ -18,9 +19,10 @@ router = APIRouter(prefix="/tenants", tags=["Admin — Tenants"])
 
 
 @router.get("", response_model=TenantListResponse)
+@inject
 async def list_tenants(
     admin: AdminUser,
-    svc: AdminTenantService = Depends(get_tenant_service),
+    svc: FromDishka[AdminTenantService],
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     name: str | None = Query(None),
@@ -40,29 +42,32 @@ async def list_tenants(
 
 
 @router.get("/{tenant_id}", response_model=TenantOut)
+@inject
 async def get_tenant(
     tenant_id: uuid.UUID,
     admin: AdminUser,
-    svc: AdminTenantService = Depends(get_tenant_service),
+    svc: FromDishka[AdminTenantService],
 ):
     return await svc.get_tenant(tenant_id, actor_id=uuid.UUID(admin["sub"]))
 
 
 @router.patch("/{tenant_id}/status", response_model=MessageResponse)
+@inject
 async def set_tenant_status(
     tenant_id: uuid.UUID,
     body: SetTenantStatusRequest,
     admin: AdminUser,
-    svc: AdminTenantService = Depends(get_tenant_service),
+    svc: FromDishka[AdminTenantService],
 ):
     return await svc.set_tenant_status(tenant_id, body, actor_id=uuid.UUID(admin["sub"]))
 
 
 @router.patch("/{tenant_id}", response_model=TenantOut)
+@inject
 async def update_tenant(
     tenant_id: uuid.UUID,
     body: UpdateTenantRequest,
     admin: AdminUser,
-    svc: AdminTenantService = Depends(get_tenant_service),
+    svc: FromDishka[AdminTenantService],
 ):
     return await svc.update_tenant(tenant_id, body, actor_id=uuid.UUID(admin["sub"]))

@@ -62,6 +62,4 @@ class AdminAuditRepository(BaseRepository[AuditLog]):
             filters["entity_type"] = f"%{entity_type}%"
         if action:
             filters["action"] = f"%{action}%"
-        return await self.get_multi(
-            skip=skip, limit=limit, filters=filters, order_by=[("created_at", "desc")]
-        )
+        return await self.get_multi(skip=skip, limit=limit, filters=filters, order_by=[("created_at", "desc")])

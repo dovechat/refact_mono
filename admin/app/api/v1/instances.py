@@ -2,9 +2,10 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
+from dishka.integrations.fastapi import FromDishka, inject
 
-from app.core.dependencies import AdminUser, get_instance_service
+from app.core.dependencies import AdminUser
 from app.schemas.admin_schemas import (
     BulkCleanRequest,
     CreateInstanceRequest,
@@ -19,9 +20,10 @@ router = APIRouter(prefix="/instances", tags=["Admin — Instances"])
 
 
 @router.get("", response_model=InstanceListResponse)
+@inject
 async def list_instances(
     admin: AdminUser,
-    service: AdminInstanceService = Depends(get_instance_service),
+    service: FromDishka[AdminInstanceService],
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     provider: str | None = Query(None, description="green | waba"),
@@ -37,57 +39,61 @@ async def list_instances(
 
 
 @router.get("/{instance_id}", response_model=InstanceOut)
+@inject
 async def get_instance(
     instance_id: UUID,
     admin: AdminUser,
-    service: AdminInstanceService = Depends(get_instance_service),
+    service: FromDishka[AdminInstanceService],
 ):
     return await service.get_instance(instance_id, actor_id=UUID(admin["sub"]))
 
 
 @router.post("", response_model=InstanceOut, status_code=201)
+@inject
 async def create_instance(
     request: CreateInstanceRequest,
     admin: AdminUser,
-    service: AdminInstanceService = Depends(get_instance_service),
+    service: FromDishka[AdminInstanceService],
 ):
     return await service.create_instance(request, actor_id=UUID(admin["sub"]))
 
 
 @router.post("/{instance_id}/clean", response_model=MessageResponse)
+@inject
 async def clean_instance(
     instance_id: UUID,
     admin: AdminUser,
-    service: AdminInstanceService = Depends(get_instance_service),
+    service: FromDishka[AdminInstanceService],
 ):
     return await service.clean_instance(instance_id, actor_id=UUID(admin["sub"]))
 
 
 @router.post("/bulk-clean", response_model=MessageResponse)
+@inject
 async def bulk_clean_instances(
     request: BulkCleanRequest,
     admin: AdminUser,
-    service: AdminInstanceService = Depends(get_instance_service),
+    service: FromDishka[AdminInstanceService],
 ):
     return await service.bulk_clean(request, actor_id=UUID(admin["sub"]))
 
 
 @router.delete("/{instance_id}", response_model=MessageResponse)
+@inject
 async def delete_instance(
     instance_id: UUID,
     admin: AdminUser,
-    service: AdminInstanceService = Depends(get_instance_service),
+    service: FromDishka[AdminInstanceService],
 ):
     return await service.delete_instance(instance_id, actor_id=UUID(admin["sub"]))
 
 
 @router.post("/{instance_id}/reallocate", response_model=MessageResponse)
+@inject
 async def reallocate_instance(
     instance_id: UUID,
     request: ReallocateRequest,
     admin: AdminUser,
-    service: AdminInstanceService = Depends(get_instance_service),
+    service: FromDishka[AdminInstanceService],
 ):
-    return await service.reallocate_instance(
-        instance_id, request.line_id, actor_id=UUID(admin["sub"])
-    )
+    return await service.reallocate_instance(instance_id, request.line_id, actor_id=UUID(admin["sub"]))

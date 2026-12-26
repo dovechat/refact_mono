@@ -36,21 +36,10 @@ class AdminInstanceService:
         status: str | None,
         actor_id: UUID,
     ) -> InstanceListResponse:
-        instances = await self._uow.instances.get_all(
-            skip=skip, limit=limit, provider=provider, status=status
-        )
+        instances = await self._uow.instances.get_all(skip=skip, limit=limit, provider=provider, status=status)
         total = len(instances)  # для небольших пулов достаточно
         idle_count = await self._uow.instances.count_by_status("idle")
         allocated_count = await self._uow.instances.count_by_status("allocated")
-
-        """
-        await self._uow.audit.log(
-            actor_id=actor_id,
-            action="list_instances",
-            resource_type="instance",
-        )
-        await self._uow.commit()
-        """
 
         return InstanceListResponse(
             items=[InstanceOut.model_validate(i) for i in instances],
@@ -102,10 +91,7 @@ class AdminInstanceService:
             details={"provider": request.provider, "external_id": request.external_id},
         )
 
-        log.info(
-            f"Admin {actor_id}: created instance {instance.id} "
-            f"({request.provider}/{request.external_id})"
-        )
+        log.info(f"Admin {actor_id}: created instance {instance.id} ({request.provider}/{request.external_id})")
         return InstanceOut.model_validate(instance)
 
     async def clean_instance(self, instance_id: UUID, actor_id: UUID) -> MessageResponse:
@@ -133,16 +119,10 @@ class AdminInstanceService:
                 channel_account_repo=channel_account_repo,
                 instance_repo=MonoInstanceRepository(self._uow.session),
             )
-            log.info(
-                f"clean_instance channels for line {old_line_id}: "
-                f"{[ch.channel_type.value for ch in channels]}"
-            )
+            log.info(f"clean_instance channels for line {old_line_id}: {[ch.channel_type.value for ch in channels]}")
             for ch in channels:
                 if ch.channel_type.value == "whatsapp_green":
-                    log.info(
-                        "clean_instance calling cleanup_line with "
-                        f"channel_type={ch.channel_type.value}"
-                    )
+                    log.info(f"clean_instance calling cleanup_line with channel_type={ch.channel_type.value}")
                     await cleanup.cleanup_line(old_line_id, channel_type=ch.channel_type.value)
             if not any(ch.channel_type.value == "whatsapp_green" for ch in channels):
                 await self._uow.instances.release(instance)
@@ -183,9 +163,7 @@ class AdminInstanceService:
             )
             cleaned += 1
 
-        log.info(
-            f"Admin {actor_id}: bulk clean — {cleaned} instances cleaned, {len(errors)} not found"
-        )
+        log.info(f"Admin {actor_id}: bulk clean — {cleaned} instances cleaned, {len(errors)} not found")
         msg = f"Cleaned {cleaned} instances"
         if errors:
             msg += f". Not found: {', '.join(errors)}"
@@ -214,9 +192,7 @@ class AdminInstanceService:
         log.info(f"Admin {actor_id}: deleted instance {instance_id}")
         return MessageResponse(message="Instance deleted")
 
-    async def reallocate_instance(
-        self, instance_id: UUID, line_id: UUID, actor_id: UUID
-    ) -> MessageResponse:
+    async def reallocate_instance(self, instance_id: UUID, line_id: UUID, actor_id: UUID) -> MessageResponse:
         instance = await self._uow.instances.get_instance(instance_id)
         if not instance:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Instance not found")
@@ -235,8 +211,5 @@ class AdminInstanceService:
             },
         )
 
-        log.info(
-            f"Admin {actor_id}: reallocated instance {instance_id} "
-            f"from line {old_line_id} to {line_id}"
-        )
+        log.info(f"Admin {actor_id}: reallocated instance {instance_id} from line {old_line_id} to {line_id}")
         return MessageResponse(message="Instance reallocated")

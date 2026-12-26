@@ -15,24 +15,35 @@ from repo.membership_repo import MembershipRepository
 
 
 class AdminUnitOfWork:
-    """
-    Объединяет все репозитории в рамках одной сессии БД.
-    Использовать через async with или явно передавать сессию.
-    """
+    """Объединяет репозитории в рамках одной сессии БД."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        audit: AdminAuditRepository,
+        billing: AdminBillingRepository,
+        balance: BalanceRepository,
+        tariff: TariffRepository,
+        instance: AdminInstanceRepository,
+        channel: AdminChannelAccountRepository,
+        line: AdminLineRepository,
+        tenant: AdminTenantRepository,
+        user: AdminUserRepository,
+        membership: MembershipRepository,
+    ) -> None:
         self._session = session
 
-        self.tenants = AdminTenantRepository(session)
-        self.lines = AdminLineRepository(session)
-        self.channels = AdminChannelAccountRepository(session)
-        self.instances = AdminInstanceRepository(session)
-        self.balance = BalanceRepository(session)
-        self.billing = AdminBillingRepository(session)
-        self.audit = AdminAuditRepository(session)
-        self.users = AdminUserRepository(session)
-        self.memberships = MembershipRepository(session)
-        self.tariff = TariffRepository(session)
+        self.tenants = tenant
+        self.lines = line
+        self.channels = channel
+        self.instances = instance
+        self.balance = balance
+        self.billing = billing
+        self.audit = audit
+        self.users = user
+        self.memberships = membership
+        self.tariff = tariff
 
     @property
     def session(self) -> AsyncSession:

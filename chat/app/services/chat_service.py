@@ -244,6 +244,7 @@ class ChatService:
         phone: str,
         line_id: uuid.UUID,
         channel_type: str,
+        after_commit: list | None = None,
     ) -> MessageResponse:
         message = await self.msg_repo.get_by_id(message_id)
         if not message:
@@ -274,16 +275,19 @@ class ChatService:
             # WS-событие не отправляем: в канале остался старый текст
             raise HTTPException(status_code=502, detail=f"Failed to edit message in channel: {e}")
 
-        await manager.send_message_update(
-            str(
-                message.conversation_id,
-            ),
-            {
-                "type": "edit",
-                "message_id": str(message.id),
-                "text": text,
-            },
-        )
+        conversation_id = str(message.conversation_id)
+        message_pk = str(message.id)
+
+        async def notify() -> None:
+            await manager.send_message_update(
+                conversation_id,
+                {"type": "edit", "message_id": message_pk, "text": text},
+            )
+
+        if after_commit is None:
+            await notify()
+        else:
+            after_commit.append(notify)
         return MessageResponse.model_validate(message)
 
     async def delete_message(
@@ -294,6 +298,7 @@ class ChatService:
         line_id: uuid.UUID,
         channel_type: str,
         crm_client=None,
+        after_commit: list | None = None,
     ) -> None:
         message = await self.msg_repo.get_by_id(message_id)
         if not message:
@@ -328,32 +333,41 @@ class ChatService:
                 )
 
         crm_message_id = (message.raw_content or {}).get("crm_message_id")
-        if crm_client and crm_message_id:
-            try:
-                await crm_client.delete_from_crm(
-                    line_id=line_id,
-                    conversation_id=message.conversation_id,
-                    client_phone=phone,
-                    message_id=crm_message_id,
-                    channel_type=channel_type,
-                )
-            except Exception as e:
-                log.error(
-                    "\n\n !!! --- ERROR --- !!! "
-                    "chat/app/services/chat_service.py "
-                    "ChatService.delete_message "
-                    f"delete_from_crm failed e={e}\n\n"
-                )
+        conversation_id = message.conversation_id
+        message_pk = str(message.id)
 
         await self.msg_repo.delete(message)
 
-        await manager.send_message_update(
-            str(message.conversation_id),
-            {
-                "type": "delete",
-                "message_id": str(message.id),
-            },
-        )
+        async def notify() -> None:
+            if crm_client and crm_message_id:
+                try:
+                    await crm_client.delete_from_crm(
+                        line_id=line_id,
+                        conversation_id=conversation_id,
+                        client_phone=phone,
+                        message_id=crm_message_id,
+                        channel_type=channel_type,
+                    )
+                except Exception as e:
+                    log.error(
+                        "\n\n !!! --- ERROR --- !!! "
+                        "chat/app/services/chat_service.py "
+                        "ChatService.delete_message "
+                        f"delete_from_crm failed e={e}\n\n"
+                    )
+
+            await manager.send_message_update(
+                str(conversation_id),
+                {
+                    "type": "delete",
+                    "message_id": message_pk,
+                },
+            )
+
+        if after_commit is None:
+            await notify()
+        else:
+            after_commit.append(notify)
 
     async def get_conversations_filtered(
         self,

@@ -2,19 +2,25 @@
 
 from uuid import UUID
 
+from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Query
 
-from app.core.dependencies import AdminUser, AuditService, StatsService
+from app.core.dependencies import AdminUser
 from app.schemas.admin_schemas import (
     AdminStatsOut,
     AuditLogListResponse,
 )
+from app.services.stats_service import AdminAuditService, AdminStatsService
 
 router = APIRouter(tags=["Admin — Dashboard"])
 
 
 @router.get("/stats", response_model=AdminStatsOut)
-async def get_stats(service: StatsService, admin: AdminUser):
+@inject
+async def get_stats(
+    service: FromDishka[AdminStatsService],
+    admin: AdminUser,
+):
     """
     Сводная статистика для дашборда:
     пользователи, линии, инстансы — по статусам.
@@ -23,8 +29,9 @@ async def get_stats(service: StatsService, admin: AdminUser):
 
 
 @router.get("/audit", response_model=AuditLogListResponse)
+@inject
 async def get_audit_log(
-    service: AuditService,
+    service: FromDishka[AdminAuditService],
     admin: AdminUser,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),

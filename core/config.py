@@ -16,7 +16,8 @@ DEFAULT_CORS_ORIGINS = (
     "http://localhost:8000,http://127.0.0.1:8000,"
     "http://localhost:8001,http://127.0.0.1:8001,"
     "http://localhost:8080,http://127.0.0.1:8080,"
-    "https://dchat.runs-at.dev"
+    "https://dchat.runs-at.dev,"
+    "https://dchat.pntr.dev"
 )
 
 

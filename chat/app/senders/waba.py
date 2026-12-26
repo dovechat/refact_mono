@@ -2,7 +2,6 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.consumers.waba import WabaConnection
 from app.schemas.chat_schemas import MessageCreate
 from app.senders.base import BaseSender
 from core.config import settings
@@ -30,6 +29,7 @@ class WabaSender(BaseSender):
         self.line_id = line_id
 
     async def send(self, data: MessageCreate, db: AsyncSession = None) -> dict:
+        from app.consumers.waba import WabaConnection
         conn = WabaConnection(api_key=self.creds["api_key"], db=db)
 
         clean_phone = data.phone.lstrip("+")
@@ -64,6 +64,7 @@ class WabaSender(BaseSender):
         components: list | None = None,
         db: AsyncSession = None,
     ) -> dict:
+        from app.consumers.waba import WabaConnection
         conn = WabaConnection(api_key=self.creds["api_key"], db=db)
         clean_phone = phone.lstrip("+")
         return await conn.send_template(clean_phone, template_name, language, components)

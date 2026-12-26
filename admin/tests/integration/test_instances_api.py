@@ -104,9 +104,7 @@ class TestCleanInstanceAPI:
 
 
 class TestBulkCleanAPI:
-    async def test_bulk_clean_multiple(
-        self, client, admin_headers, idle_instance, allocated_instance
-    ):
+    async def test_bulk_clean_multiple(self, client, admin_headers, idle_instance, allocated_instance):
         response = await client.post(
             "/api/v1/instances/bulk-clean",
             json={"instance_ids": [str(idle_instance.id), str(allocated_instance.id)]},

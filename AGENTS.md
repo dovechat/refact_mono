@@ -59,6 +59,10 @@ DChat — мультитенантный SaaS для общения с клие�
   в chat без автокоммита (`ChatProvider.provide_session`). UnitOfWork (`core/uow.py`)
   используется в admin и account. Роутеры account обёрнуты в `Depends(account_transaction)`
   (`account/app/core/uow.py`), сессия account без автокоммита (`AccountProvider.provide_session`).
+  В tg_connector зависимости собираются через `tg_connector/app/core/di.py` (`TgConnectorProvider`),
+  сессия без автокоммита (`TgConnectorProvider.provide_session`), роутеры обёрнуты в
+  `Depends(tg_connector_transaction)` (`tg_connector/app/core/uow.py`), фоновые задачи используют
+  `di.transaction()`.
 - Образы собираются из корня репозитория: Dockerfile копирует `core`, `infra`, `models`,
   `repo`, `schemas`, `services`, `alembic` и каталог сервиса. В docker-compose весь корень
   монтируется в `/mono`, `PYTHONPATH=/mono`, рабочий каталог `/mono/<сервис>`.

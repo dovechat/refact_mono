@@ -3,10 +3,12 @@ import base64
 import io
 import logging
 import sys
+from contextlib import asynccontextmanager
 
 import qrcode
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from dishka.integrations.fastapi import setup_dishka
 from tg_connector.kafka import start_kafka, stop_kafka
 from tg_connector.pool import pool
 from tg_connector.security import require_internal_token
@@ -16,16 +18,37 @@ from telethon.tl.types import InputPhoneContact
 from tg_connector.tg_client import TelegramClientWrapper
 
 from core.config import settings
-from tg_connector.schemas import DeleteMessageRequest, EditMessageRequest, PhoneRequest, SendMessageRequest
+from tg_connector.schemas import (
+    DeleteMessageRequest,
+    EditMessageRequest,
+    PhoneRequest,
+    SendMessageRequest,
+)
+from tg_connector.app.core.di import container
 
-logging.basicConfig(level=logging.DEBUG, format="%(levelname)s: %(message)s", stream=sys.stdout)
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(levelname)s: %(message)s",
+    stream=sys.stdout,
+)
 log = logging.getLogger("uvicorn")
 
-app = FastAPI()
 
-# CORS: сервис вызывается только сервер-в-сервером (chat/crm/airflow).
-# Список origins - только из окружения (BACKEND_CORS_ORIGINS); по умолчанию
-# в core/config.py стоит локальная разработка (localhost/127.0.0.1).
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await start_kafka()
+    await pool.start_all()
+    asyncio.create_task(pool.health_check_loop())
+    yield
+    for line_id in list(pool.connections.keys()):
+        await pool.stop_channel(line_id)
+    await stop_kafka()
+    await container.close()
+
+
+app = FastAPI(lifespan=lifespan)
+setup_dishka(container, app)
+
 CORS_ORIGINS = settings.cors_origins_list
 
 app.add_middleware(
@@ -40,23 +63,6 @@ _qr_state = {}
 _auth_state = {}
 
 
-@app.on_event("startup")
-async def startup():
-    await start_kafka()
-    await pool.start_all()
-    asyncio.create_task(pool.health_check_loop())
-
-
-@app.on_event("shutdown")
-async def shutdown():
-    for line_id in list(pool.connections.keys()):
-        await pool.stop_channel(line_id)
-    await stop_kafka()
-
-
-# ---- Auth (без изменений контракта) ----
-
-
 @app.post("/auth/start", dependencies=[Depends(require_internal_token)])
 async def start_auth(req: PhoneRequest):
     try:
@@ -69,7 +75,10 @@ async def start_auth(req: PhoneRequest):
         }
         return {"status": "code_sent"}
     except Exception as e:
-        log.error(f"ERROR: can't send code /auth/start e {e}")
+        log.error(
+            "\n\n !!! --- ERROR --- !!! mono/tg_connector/api.py "
+            f"start_auth can't send code e={e}\n\n"
+        )
 
 
 @app.post("/auth/check", dependencies=[Depends(require_internal_token)])
@@ -79,7 +88,9 @@ async def check_code(phone: str, code: str):
         return {"error": "No auth started"}
 
     state["client"].phone_code_hash = state["phone_code_hash"]
-    session = await state["client"].check_code(code, phone, state["phone_code_hash"])
+    session = await state["client"].check_code(
+        code, phone, state["phone_code_hash"]
+    )
     if state["temporary"]:
         await state["client"].disconnect()
     return {"status": "authorized", "session": session}
@@ -100,7 +111,10 @@ async def _wait_for_qr(token: str):
         state["status"] = "expired"
     except Exception as e:
         state["status"] = "error"
-        log.error(f"QR wait error: {e}")
+        log.error(
+            "\n\n !!! --- ERROR --- !!! mono/tg_connector/api.py "
+            f"_wait_for_qr QR wait error e={e}\n\n"
+        )
     finally:
         try:
             await state["client"].disconnect()
@@ -141,7 +155,11 @@ async def check_qr_status(token: str):
     if not state:
         return {"status": "not_found"}
     log.info(f"\n\n --- state {state} \n\n")
-    return {"status": state["status"], "session": state.get("session"), "phone": state.get("phone")}
+    return {
+        "status": state["status"],
+        "session": state.get("session"),
+        "phone": state.get("phone"),
+    }
 
 
 @app.post("/prod/check-phone", dependencies=[Depends(require_internal_token)])
@@ -155,7 +173,14 @@ async def check_phone(req: PhoneRequest):
         await client.connect()
         result = await client(
             ImportContactsRequest(
-                [InputPhoneContact(client_id=0, phone=req.phone, first_name="", last_name="")]
+                [
+                    InputPhoneContact(
+                        client_id=0,
+                        phone=req.phone,
+                        first_name="",
+                        last_name="",
+                    )
+                ]
             )
         )
         exists = len(result.users) > 0
@@ -168,32 +193,41 @@ async def check_phone(req: PhoneRequest):
         log.info("\n\n ------ check_phone finish")
 
 
-# ---- Пул активных telegram_user каналов (новое) ----
-
-
 @app.get("/status")
 async def status():
     return {"channels": pool.status()}
 
 
-@app.post("/channels/{line_id}/start", dependencies=[Depends(require_internal_token)])
+@app.post(
+    "/channels/{line_id}/start",
+    dependencies=[Depends(require_internal_token)],
+)
 async def start_channel(line_id: str, phone: str = ""):
     result = await pool.start_channel(line_id, phone)
     return {"status": result}
 
 
-@app.post("/channels/{line_id}/stop", dependencies=[Depends(require_internal_token)])
+@app.post(
+    "/channels/{line_id}/stop",
+    dependencies=[Depends(require_internal_token)],
+)
 async def stop_channel(line_id: str):
     await pool.stop_channel(line_id)
     return {"status": "stopped"}
 
 
-@app.post("/send", dependencies=[Depends(require_internal_token)])
+@app.post(
+    "/send",
+    dependencies=[Depends(require_internal_token)],
+)
 async def send_messages(req: SendMessageRequest):
     log.info(f"\n\n req {req} req")
     client = pool.get_client(req.line_id)
     if not client:
-        raise HTTPException(status_code=400, detail=f"no active connection for line {req.line_id}")
+        raise HTTPException(
+            status_code=400,
+            detail=f"no active connection for line {req.line_id}",
+        )
 
     try:
         entity = await client.get_entity(req.phone)
@@ -214,7 +248,8 @@ async def send_messages(req: SendMessageRequest):
 
     except Exception as e:
         log.error(
-            f"send_message failed line={req.line_id}: {e}",
+            "\n\n !!! --- ERROR --- !!! mono/tg_connector/api.py "
+            f"send_messages send_message failed line={req.line_id} e={e}\n\n",
             exc_info=True,
         )
         raise HTTPException(
@@ -223,7 +258,10 @@ async def send_messages(req: SendMessageRequest):
         )
 
 
-@app.post("/edit", dependencies=[Depends(require_internal_token)])
+@app.post(
+    "/edit",
+    dependencies=[Depends(require_internal_token)],
+)
 async def edit_message(req: EditMessageRequest):
     client = pool.get_client(req.line_id)
     if not client:
@@ -235,15 +273,24 @@ async def edit_message(req: EditMessageRequest):
         await client.edit_message(entity, int(req.channel_msg_id), req.text)
         return {"status": "edited"}
     except Exception as e:
-        log.error(f"edit_message failed line={req.line_id}: {e}")
+        log.error(
+            "\n\n !!! --- ERROR --- !!! mono/tg_connector/api.py "
+            f"edit_message edit_message failed line={req.line_id} e={e}\n\n"
+        )
         raise HTTPException(status_code=502, detail=str(e))
 
 
-@app.post("/delete", dependencies=[Depends(require_internal_token)])
+@app.post(
+    "/delete",
+    dependencies=[Depends(require_internal_token)],
+)
 async def delete_message(req: DeleteMessageRequest):
     client = pool.get_client(req.line_id)
     if not client:
-        raise HTTPException(status_code=409, detail=f"No active connection for line {req.line_id}")
+        raise HTTPException(
+            status_code=409,
+            detail=f"No active connection for line {req.line_id}",
+        )
     try:
         entity = await client.get_entity(req.phone)
         await client.delete_messages(
@@ -252,5 +299,8 @@ async def delete_message(req: DeleteMessageRequest):
         )
         return {"status": "deleted"}
     except Exception as e:
-        log.error(f"delete_message failed line={req.line_id}: {e}")
+        log.error(
+            "\n\n !!! --- ERROR --- !!! mono/tg_connector/api.py "
+            f"delete_message delete_message failed line={req.line_id} e={e}\n\n"
+        )
         raise HTTPException(status_code=502, detail=str(e))

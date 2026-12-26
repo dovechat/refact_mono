@@ -47,9 +47,7 @@ class TestBillingLedgerAPI:
 
 
 class TestBillingBalanceAPI:
-    async def test_get_balance_for_tenant(
-        self, client, admin_headers, test_tenant, test_ledger_entry
-    ):
+    async def test_get_balance_for_tenant(self, client, admin_headers, test_tenant, test_ledger_entry):
         response = await client.get(
             f"/api/v1/billing/balance/{test_tenant.id}",
             headers=admin_headers,

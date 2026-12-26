@@ -4,7 +4,6 @@ import random
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.consumers.vk import VkConnection
 from app.schemas.chat_schemas import MessageCreate
 from app.senders.base import BaseSender
 from services.storage_service import StorageService
@@ -35,7 +34,7 @@ class VKSender(BaseSender):
         self.line_id = line_id
 
     async def send(self, data: MessageCreate, db: AsyncSession = None) -> dict:
-
+        from app.consumers.vk import VkConnection
         conn = VkConnection(access_token=self.creds["access_token"], line_id=self.line_id, db=db)
 
         # random_id должен быть int; если message_id нет — генерируем
@@ -77,11 +76,13 @@ class VKSender(BaseSender):
             return await conn.send_message(int(clean_phone), data.text, random_id=random_id)
 
     async def edit(self, channel_msg_id: str, phone: str, text: str) -> dict:
+        from app.consumers.vk import VkConnection
         conn = VkConnection(access_token=self.creds["access_token"], line_id=self.line_id)
         clean_phone = phone.lstrip("+")
         return await conn.edit_message(int(clean_phone), int(channel_msg_id), text)
 
     async def delete(self, channel_msg_id: str, phone: str) -> dict:
+        from app.consumers.vk import VkConnection
         conn = VkConnection(access_token=self.creds["access_token"], line_id=self.line_id)
         clean_phone = phone.lstrip("+")
         return await conn.delete_message(int(clean_phone), int(channel_msg_id))

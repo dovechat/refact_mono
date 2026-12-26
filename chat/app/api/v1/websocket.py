@@ -30,6 +30,8 @@ async def websocket_endpoint(
     try:
         auth_data = await asyncio.wait_for(websocket.receive_json(), timeout=5.0)
         token = auth_data.get("token")
+    except WebSocketDisconnect:
+        return
     except Exception:
         await websocket.close(code=1008, reason="Unauthorized")
         return
@@ -73,6 +75,8 @@ async def tenant_websocket(
     try:
         auth_data = await asyncio.wait_for(websocket.receive_json(), timeout=5.0)
         token = auth_data.get("token")
+    except WebSocketDisconnect:
+        return
     except Exception:
         await websocket.close(code=1008, reason="Unauthorized")
         return
@@ -104,6 +108,8 @@ async def user_websocket(
     try:
         auth_data = await asyncio.wait_for(websocket.receive_json(), timeout=5.0)
         token = auth_data.get("token")
+    except WebSocketDisconnect:
+        return
     except Exception:
         await websocket.close(code=1008, reason="Unauthorized")
         return

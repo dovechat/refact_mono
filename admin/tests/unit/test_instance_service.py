@@ -11,9 +11,7 @@ from app.services.instance_service import AdminInstanceService
 from models.lines import InstanceStatus
 
 
-def make_uow(
-    *, instance=None, instances=None, existing=None, idle_count=0, allocated_count=0, channels=None
-):
+def make_uow(*, instance=None, instances=None, existing=None, idle_count=0, allocated_count=0, channels=None):
     uow = MagicMock()
     uow.commit = AsyncMock()
 
@@ -28,9 +26,7 @@ def make_uow(
         }.get(s, 0)
     )
     uow.instances.create_instance = AsyncMock(
-        side_effect=lambda provider, external_id, token=None: make_instance(
-            provider=provider, external_id=external_id
-        )
+        side_effect=lambda provider, external_id, token=None: make_instance(provider=provider, external_id=external_id)
     )
     uow.instances.release = AsyncMock(side_effect=lambda i: setattr(i, "status", "idle") or i)
     uow.instances.delete = AsyncMock()
@@ -41,6 +37,7 @@ def make_uow(
     mock_result.scalars.return_value.all.return_value = channels or []
     uow._session = MagicMock()
     uow._session.execute = AsyncMock(return_value=mock_result)
+    uow.session = uow._session
 
     return uow
 

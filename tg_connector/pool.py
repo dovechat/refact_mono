@@ -4,6 +4,7 @@ import logging
 import uuid
 from datetime import datetime
 
+from tg_connector.app.core import di
 from tg_connector.kafka import send_event
 from tg_connector.messages import (
     process_media,
@@ -15,7 +16,6 @@ from telethon import events
 from tg_connector.tg_client import TelegramClientWrapper
 
 from core.config import settings
-from core.database import get_session
 from core.redis import rdb
 from infra.crypto import decrypt
 from models.lines import ChannelType, ConnectionStatus, Line, LineStatus
@@ -40,12 +40,13 @@ async def get_known_peers(line_id: str) -> set[str]:
     if cached:
         return {p.decode() if isinstance(p, bytes) else p for p in cached}
 
-    async with get_session() as session:
-        repo = ConversationRepository(session)
+    async with di.transaction() as rc:
+        repo = await rc.get(ConversationRepository)
         conversations = await repo.get_multi(
             filters={"line_id": line_id, "channel_type": "telegram_user"},
             limit=10000,
         )
+
     peers = {c.client_phone.lstrip("+") for c in conversations if c.client_phone}
     if peers:
         await rdb.sadd(key, *peers)
@@ -65,27 +66,40 @@ class ChannelConnection:
         self._album_tasks: dict[str, asyncio.Task] = {}
 
     async def _load_session_string(self) -> str:
-        async with get_session() as db:
-            account = await ChannelAccountRepository(db).get_by_line_and_type(
-                uuid.UUID(self.line_id), ChannelType.telegram_user
+        try:
+            async with di.transaction() as rc:
+                account_repo = await rc.get(ChannelAccountRepository)
+                account = await account_repo.get_by_line_and_type(
+                    uuid.UUID(self.line_id), ChannelType.telegram_user
+                )
+                if not account:
+                    raise ValueError(f"No channel_account for line {self.line_id}")
+                creds = json.loads(decrypt(
+                    account.credentials_encrypted["encrypted_data"]
+                ))
+                return creds["session_string"]
+        except Exception as e:
+            log.error(
+                "\n\n !!! --- ERROR --- !!! mono/tg_connector/pool.py "
+                "ChannelConnection._load_session_string "
+                f"load failed e={e}\n\n"
             )
-            if not account:
-                raise ValueError(f"No channel_account for line {self.line_id}")
-            creds = json.loads(decrypt(account.credentials_encrypted["encrypted_data"]))
-            log.info(f"\n\n ---- creds {creds} \n\n")
-            return creds["session_string"]
+            raise
 
     async def _get_peer_phone(self) -> str:
-        async with get_session() as db:
-            conv = await ConversationRepository(db).get_by_line_and_crm(
+        async with di.transaction() as rc:
+            conv_repo = await rc.get(ConversationRepository)
+            conv = await conv_repo.get_by_line_and_crm(
                 uuid.UUID(self.line_id), "telegram_user"
             )
             self._peer_phone_cache = conv.client_phone if conv else ""
         return self._peer_phone_cache
 
-    async def _set_status(self, status: ConnectionStatus, error: str | None = None):
-        async with get_session() as db:
-            repo = ChannelAccountRepository(db)
+    async def _set_status(
+        self, status: ConnectionStatus, error: str | None = None
+    ):
+        async with di.transaction() as rc:
+            repo = await rc.get(ChannelAccountRepository)
             account = await repo.get_by_line_and_type(
                 uuid.UUID(self.line_id), ChannelType.telegram_user
             )
@@ -124,7 +138,8 @@ class ChannelConnection:
             known_peers = await get_known_peers(self.line_id)
             if sender_phone not in known_peers:
                 log.info(
-                    f"[pool] skip: no conversation for phone={sender_phone} line={self.line_id}"
+                    f"[pool] skip: no conversation for phone={sender_phone} "
+                    f"line={self.line_id}"
                 )
                 return
 
@@ -132,7 +147,9 @@ class ChannelConnection:
             if media_group_id:
                 media_group_id = str(media_group_id)
                 media_items = await process_media(event)
-                self._album_buffer.setdefault(media_group_id, []).extend(media_items)
+                self._album_buffer.setdefault(
+                    media_group_id, []
+                ).extend(media_items)
 
                 if media_group_id in self._album_tasks:
                     self._album_tasks[media_group_id].cancel()
@@ -166,7 +183,9 @@ class ChannelConnection:
 
         @self.client.on(events.MessageEdited)
         async def _on_edited(event):
-            log.info(f"[pool] MessageEdited line={self.line_id} event_id={event.id}")
+            log.info(
+                f"[pool] MessageEdited line={self.line_id} event_id={event.id}"
+            )
 
             if not event.is_private:
                 return
@@ -189,14 +208,19 @@ class ChannelConnection:
             sender_phone = ""
             if event.chat_id:
                 entity = await self.client.get_entity(event.chat_id)
-                sender_phone = (getattr(entity, "phone", "") or "").lstrip("+")
+                sender_phone = (
+                    getattr(entity, "phone", "") or ""
+                ).lstrip("+")
 
             if not sender_phone:
                 return
             if sender_phone not in await get_known_peers(self.line_id):
                 return
 
-            log.info(f"\n\n  *** telegram_user_message_delete sender_phone={sender_phone}\n\n ")
+            log.info(
+                f"\n\n  *** telegram_user_message_delete "
+                f"sender_phone={sender_phone}\n\n "
+            )
             await send_event(
                 "telegram_user_message_delete",
                 serialize_deleted_message(
@@ -225,7 +249,11 @@ class ChannelConnection:
             except Exception as e:
                 error = str(e)
 
-                log.error(f"[pool] connection failed line={self.line_id}: {error}")
+                log.error(
+                    "\n\n !!! --- ERROR --- !!! mono/tg_connector/pool.py "
+                    "ChannelConnection.run_forever "
+                    f"connection failed e={e}\n\n"
+                )
                 await self._set_status(ConnectionStatus.error, error)
                 await self.disconnect()
 
@@ -233,7 +261,9 @@ class ChannelConnection:
                     break
 
                 await asyncio.sleep(self._reconnect_delay)
-                self._reconnect_delay = min(self._reconnect_delay * 2, 300)
+                self._reconnect_delay = min(
+                    self._reconnect_delay * 2, 300
+                )
         await self.disconnect()
 
 
@@ -245,8 +275,9 @@ class ConnectionPool:
     async def _eligible_line_ids(self) -> list[tuple[str, str]]:
         """Активные (не disabled/expired) telegram_user каналы,
         не отключённые вручную."""
-        async with get_session() as db:
-            accounts = await ChannelAccountRepository(db).get_multi(
+        async with di.transaction() as rc:
+            repo = await rc.get(ChannelAccountRepository)
+            accounts = await repo.get_multi(
                 limit=10000,
                 join_model=Line,
                 filters={
@@ -282,15 +313,17 @@ class ConnectionPool:
                     return "starting"
 
             conversation_id = None
-            async with get_session() as db:
-                conv_repo = ConversationRepository(db)
+            async with di.transaction() as rc:
+                conv_repo = await rc.get(ConversationRepository)
                 conversations = await conv_repo.get_multi(
                     filters={
                         "line_id": line_id,
                         "channel_type": "telegram_user",
                     }
                 )
-                conversation_id = conversations[0].id if conversations else None
+                conversation_id = (
+                    conversations[0].id if conversations else None
+                )
 
             await rdb.delete(f"known_peers:{line_id}")
 
@@ -315,7 +348,10 @@ class ConnectionPool:
 
     async def start_all(self):
         rows = await self._eligible_line_ids()
-        log.info(f"\n\n[pool] start_all: {len(rows)} eligible telegram_user channels\n\n")
+        log.info(
+            f"\n\n[pool] start_all: {len(rows)} eligible telegram_user "
+            "channels\n\n"
+        )
         for line_id, phone in rows:
             await self.start_channel(line_id, phone)
 
@@ -327,23 +363,27 @@ class ConnectionPool:
                 rows = await self._eligible_line_ids()
                 eligible_ids = {line_id for line_id, _ in rows}
 
-                # остановить то, что больше не eligible (отключено руками / disabled / expired)
                 for line_id in list(self.connections.keys()):
                     if line_id not in eligible_ids:
                         await self.stop_channel(line_id)
 
-                # поднять то, что eligible, но ещё не в пуле
                 for line_id, phone in rows:
                     await self.start_channel(line_id, phone)
             except Exception as e:
-                log.error(f"[pool] health_check_loop error: {e}")
+                log.error(
+                    "\n\n !!! --- ERROR --- !!! "
+                    "mono/tg_connector/pool.py "
+                    f"ConnectionPool.health_check_loop loop error e={e}\n\n"
+                )
 
     def status(self) -> list[dict]:
         return [
             {
                 "line_id": line_id,
                 "phone": conn.phone,
-                "connected": bool(conn.client and conn.client.is_connected()),
+                "connected": bool(
+                    conn.client and conn.client.is_connected()
+                ),
             }
             for line_id, conn in self.connections.items()
         ]

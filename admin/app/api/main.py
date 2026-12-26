@@ -1,24 +1,37 @@
 """Admin service entry point."""
 
 import logging
+from contextlib import asynccontextmanager
 
+from dishka.integrations.fastapi import setup_dishka
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import billing, dashboard, instances, lines, tenants, users
 from core.config import settings
+from app.core.di import container
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("uvicorn.error")
 
 from api.app_start import start
 
+
+@asynccontextmanager
+async def lifespan(app):
+    yield
+    await container.close()
+
+
 app = start(
     title="DChat Admin Service",
     description="Admin WebSocket and REST API for real-time messaging",
     server_prefix="/admin",
+    lifespan=lifespan,
 )
+setup_dishka(container, app)
+
 
 CORS_ORIGINS = settings.cors_origins_list
 

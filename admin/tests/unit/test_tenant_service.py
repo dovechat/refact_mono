@@ -24,17 +24,13 @@ def make_uow(
     uow.tenants.get_all_users = AsyncMock(return_value=users or [])
     uow.tenants.count_users = AsyncMock(return_value=total)
     uow.tenants.set_user_status = AsyncMock(side_effect=lambda u, s: setattr(u, "status", s) or u)
-    uow.tenants.set_user_password_hash = AsyncMock(
-        side_effect=lambda u, h: setattr(u, "password_hash", h) or u
-    )
+    uow.tenants.set_user_password_hash = AsyncMock(side_effect=lambda u, h: setattr(u, "password_hash", h) or u)
     uow.users.get_all_users = AsyncMock(return_value=users or [])
     uow.users.count_users = AsyncMock(return_value=total)
     uow.users.get_user = AsyncMock(return_value=total)
     uow.users.get_user = AsyncMock(return_value=user)
     uow.users.set_user_status = AsyncMock(side_effect=lambda u, s: setattr(u, "status", s) or u)
-    uow.users.set_user_password_hash = AsyncMock(
-        side_effect=lambda u, h: setattr(u, "password_hash", h) or u
-    )
+    uow.users.set_user_password_hash = AsyncMock(side_effect=lambda u, h: setattr(u, "password_hash", h) or u)
     uow.audit.log = AsyncMock()
 
     return uow
@@ -72,9 +68,7 @@ class TestListUsers:
         uow = make_uow(users=[make_user()], total=1)
         service = AdminTenantService(uow)
 
-        result = await service.list_users(
-            skip=0, limit=10, role=None, status=None, email=None, actor_id=uuid4()
-        )
+        result = await service.list_users(skip=0, limit=10, role=None, status=None, email=None, actor_id=uuid4())
 
         assert result.total == 1
         uow.audit.log.assert_not_called()

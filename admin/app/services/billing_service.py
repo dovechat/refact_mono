@@ -74,16 +74,10 @@ class AdminBillingService:
         # get current balance
         balance = await self._uow.balance.get_by_tenant(tenant_id)
         if balance is None:
-            balance = await self._uow.balance.create(
-                tenant_id=tenant_id, main_balance=0, bonus_balance=0
-            )
+            balance = await self._uow.balance.create(tenant_id=tenant_id, main_balance=0, bonus_balance=0)
 
-        wallet = Wallet.from_balance(balance).adjust_with_bonus(
-            Money.of(request.amount), request.balance_type
-        )
-        await self._uow.billing.update(
-            balance, main_balance=wallet.main.amount, bonus_balance=wallet.bonus.amount
-        )
+        wallet = Wallet.from_balance(balance).adjust_with_bonus(Money.of(request.amount), request.balance_type)
+        await self._uow.billing.update(balance, main_balance=wallet.main.amount, bonus_balance=wallet.bonus.amount)
 
         # add record to bliilng log
         await self._uow.billing.create_adjustment(
@@ -118,9 +112,7 @@ class AdminBillingService:
             f"Admin {actor_id}: adjustment {request.amount} ({request.balance_type}) "
             f"for tenant {tenant_id}: {request.description}"
         )
-        return MessageResponse(
-            message=f"Adjustment created: {request.amount} on {request.balance_type} balance"
-        )
+        return MessageResponse(message=f"Adjustment created: {request.amount} on {request.balance_type} balance")
 
     async def get_tenants(self):
         return await self._uow.tenants.get_multi(limit=1000, order_by=[("name", "asc")])
@@ -138,11 +130,10 @@ class AdminBillingService:
         actor_id: uuid.UUID,
     ) -> TariffResponse:
         """Create new tariff"""
-        print(f"****************** data {data}")
         tariff = await self._uow.tariff.create_tariff(
             name=data.name,
             channel_type=data.channel_type,
-            period_days=data.period_days,
+            period_days=str(data.period_days),
             price=data.price,
             is_active=data.is_active,
         )

@@ -252,14 +252,14 @@ class VkListener:
         event_type = payload.get("type")
 
         if event_type == "message_new":
-            async with di.container() as rc:
+            async with di.transaction() as rc:
                 db = await rc.get(AsyncSession)
                 chat_service = await rc.get(ChatService)
                 return await self._handle_incoming_message(line_id, payload, chat_service, db)
         elif event_type == "message_reply":
             from_id = payload.get("object", {}).get("from_id", 0)
             if from_id > 0:
-                async with di.container() as rc:
+                async with di.transaction() as rc:
                     db = await rc.get(AsyncSession)
                     chat_service = await rc.get(ChatService)
                     return await self._handle_incoming_message(line_id, payload, chat_service, db)
@@ -267,7 +267,7 @@ class VkListener:
         elif event_type == "confirmation":
             return await self.vk_confirm(line_id)
         elif event_type == "message_edit":
-            async with di.container() as rc:
+            async with di.transaction() as rc:
                 msg_repo = await rc.get(MessageRepository)
                 chat_service = await rc.get(ChatService)
                 return await self._handle_edited_message(line_id, payload, chat_service, msg_repo)
@@ -334,7 +334,7 @@ class VkListener:
         phone = str(from_id)
         channel_msg_id = str((msg.get("message") or {}).get("conversation_message_id") or "")
 
-        async with di.container() as rc:
+        async with di.transaction() as rc:
             conv_repo = await rc.get(ConversationRepository)
             conv = await conv_repo.get_by_line_and_crm(line_id, "vk")
 
@@ -373,7 +373,7 @@ class VkListener:
 
     async def vk_confirm(self, line_id: uuid.UUID) -> str:
         creds = await self._get_creds(line_id)
-        async with di.container() as rc:
+        async with di.transaction() as rc:
             channel_repo = await rc.get(ChannelAccountRepository)
             await channel_repo.update_connection_status(
                 line_id=line_id,

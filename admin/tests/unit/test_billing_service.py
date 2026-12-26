@@ -20,7 +20,12 @@ def make_uow(*, entries=None, balance=None):
     uow.billing.create_adjustment = AsyncMock(return_value=MagicMock())
     uow.balance.get_by_tenant = AsyncMock(return_value=balance)
     uow.audit.log = AsyncMock()
-    uow.balance.create = AsyncMock()
+    uow.balance.create = AsyncMock(
+        return_value=SimpleNamespace(
+            main_balance=Decimal("0.00"),
+            bonus_balance=Decimal("0.00"),
+        )
+    )
     uow.billing.update = AsyncMock()
     uow.memberships.get_multi = AsyncMock(return_value=[])
     return uow

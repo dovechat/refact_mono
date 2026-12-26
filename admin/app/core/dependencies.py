@@ -7,18 +7,6 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.uow import AdminUnitOfWork
-from app.repositories.billing_repo import (
-    TariffRepository,
-)
-from app.services.billing_service import AdminBillingService
-from app.services.instance_service import AdminInstanceService
-from app.services.line_service import AdminLineService
-from app.services.stats_service import (
-    AdminAuditService,
-    AdminStatsService,
-)
-from app.services.tenant_service import AdminTenantService
 from core.config import settings
 from core.database import get_db
 
@@ -37,50 +25,6 @@ def decode_token(token: str) -> dict | None:
         return payload
     except jwt.PyJWTError:
         return None
-
-
-async def get_tariff_repo(db: AsyncSession = Depends(get_db)) -> TariffRepository:
-    return TariffRepository(db)
-
-
-async def get_uow(db: AsyncSession = Depends(get_db)) -> AdminUnitOfWork:
-    return AdminUnitOfWork(db)
-
-
-async def get_billing_service(
-    uow: AdminUnitOfWork = Depends(get_uow),
-) -> AdminBillingService:
-    return AdminBillingService(uow)
-
-
-async def get_line_service(
-    uow: AdminUnitOfWork = Depends(get_uow),
-) -> AdminLineService:
-    return AdminLineService(uow)
-
-
-async def get_tenant_service(
-    uow: AdminUnitOfWork = Depends(get_uow),
-) -> AdminTenantService:
-    return AdminTenantService(uow)
-
-
-async def get_instance_service(
-    uow: AdminUnitOfWork = Depends(get_uow),
-) -> AdminInstanceService:
-    return AdminInstanceService(uow)
-
-
-async def get_stats_service(
-    uow: AdminUnitOfWork = Depends(get_uow),
-) -> AdminStatsService:
-    return AdminStatsService(uow)
-
-
-async def get_audit_service(
-    uow: AdminUnitOfWork = Depends(get_uow),
-) -> AdminAuditService:
-    return AdminAuditService(uow)
 
 
 async def get_current_admin(

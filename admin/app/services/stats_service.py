@@ -51,9 +51,7 @@ class AdminAuditService:
     def __init__(self, uow: AdminUnitOfWork) -> None:
         self._uow = uow
 
-    async def _resolve_entity_name(
-        self, entity_type: str | None, entity_id: str | None
-    ) -> str | None:
+    async def _resolve_entity_name(self, entity_type: str | None, entity_id: str | None) -> str | None:
         if not entity_type or not entity_id:
             return None
         if entity_type == "line":
@@ -66,14 +64,15 @@ class AdminAuditService:
             obj = await self._uow.instances.get_by_id(entity_id)
             return obj.external_id if obj else "удалено"
         if entity_type == "user":
-            obj = await self._uow.users.get_user(entity_id)
+            obj = await self._uow.users.get_user(UUID(entity_id))
             return obj.email if obj else "удалено"
         if entity_type == "tariff":
             obj = await self._uow.tariff.get_by_id(entity_id)
             return obj.name if obj else "удалено"
         if entity_type == "billing":
-            obj = await self._uow.tenants.get_by_id(entity_id)
+            obj = await self._uow.tenants.get_by_id(UUID(entity_id))
             return obj.name if obj else "удалено"
+        return None
 
     async def get_logs(
         self,

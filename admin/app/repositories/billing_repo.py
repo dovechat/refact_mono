@@ -33,9 +33,7 @@ class AdminBillingRepository(BaseRepository[BalanceLedger]):
             filters["operation_type"] = operation_type
         if balance_type:
             filters["balance_type"] = balance_type
-        return await self.get_multi(
-            skip=skip, limit=limit, filters=filters, order_by=[("created_at", "desc")]
-        )
+        return await self.get_multi(skip=skip, limit=limit, filters=filters, order_by=[("created_at", "desc")])
 
     async def create_adjustment(
         self,
@@ -82,9 +80,7 @@ class PaymentRepository(BaseRepository[Payment]):
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(Payment, session)
 
-    async def get_payments_by_tenant(
-        self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100
-    ) -> list[Payment]:
+    async def get_payments_by_tenant(self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100) -> list[Payment]:
         """Get payment history for tenant"""
         query = (
             select(Payment)
@@ -113,13 +109,9 @@ class BalanceRepository(BaseRepository[Balance]):
 
     async def create_balance(self, tenant_id: uuid.UUID) -> Balance:
         """Create initial balance for new tenant"""
-        return await self.create(
-            tenant_id=tenant_id, main_balance=Decimal("0.00"), bonus_balance=Decimal("0.00")
-        )
+        return await self.create(tenant_id=tenant_id, main_balance=Decimal("0.00"), bonus_balance=Decimal("0.00"))
 
-    async def adjust_balance(
-        self, balance: Balance, amount: Decimal, balance_type: str = "main"
-    ) -> Balance:
+    async def adjust_balance(self, balance: Balance, amount: Decimal, balance_type: str = "main") -> Balance:
         """Adjust balance (add or subtract)"""
         if balance_type == "main":
             new_balance = balance.main_balance + amount
@@ -150,9 +142,7 @@ class BalanceLedgerRepository(BaseRepository[BalanceLedger]):
             reference_id=reference_id,
         )
 
-    async def get_history(
-        self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100
-    ) -> list[BalanceLedger]:
+    async def get_history(self, tenant_id: uuid.UUID, skip: int = 0, limit: int = 100) -> list[BalanceLedger]:
         """Get ledger history for tenant"""
         query = (
             select(BalanceLedger)
@@ -180,9 +170,7 @@ class TariffRepository(BaseRepository[Tariff]):
 
     async def get_all_active(self) -> list[Tariff]:
         """Get all active tariffs"""
-        res = await self.get_multi(
-            skip=0, limit=100, filters={"is_active": True}, order_by=[("name", "asc")]
-        )
+        res = await self.get_multi(skip=0, limit=100, filters={"is_active": True}, order_by=[("name", "asc")])
         # res = sorted(res, key = lambda x: x.name)
         return res
 
