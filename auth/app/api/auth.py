@@ -47,8 +47,8 @@ async def register(
 @public_router.post("/refresh", response_model=TokenPair)
 @inject
 async def refresh_token(
-    refresh_token: str = Body(..., embed=True),
     auth_service: FromDishka[AuthService],
+    refresh_token: str = Body(..., embed=True),
 ):
     return await auth_service.refresh(refresh_token)
 
@@ -88,8 +88,8 @@ async def password_reset(
 @public_router.post("/login", response_model=TokenPair)
 @inject
 async def login(
-    form_data: OAuth2PasswordRequestForm = Depends(),
     auth_service: FromDishka[AuthService],
+    form_data: OAuth2PasswordRequestForm = Depends(),
 ) -> TokenPair:
     """OAuth2 compatible token login."""
     request = LoginRequest(email=form_data.username, password=form_data.password)
@@ -111,9 +111,9 @@ async def login(
 @private_router.post("/verify")
 @inject
 async def verify(
+    auth_service: FromDishka[AuthService],
     code: str,
     current_user: User = Depends(get_current_user),
-    auth_service: FromDishka[AuthService],
 ):
     """Verify code and return specific error status if throttled"""
     result = await auth_service.verify_code(current_user.id, code)
@@ -136,9 +136,9 @@ async def verify(
 @private_router.post("/switch-tenant")
 @inject
 async def switch_tenant(
+    auth_service: FromDishka[AuthService],
     tenant_id: uuid.UUID | None = None,
     current_user: User = Depends(get_current_user),
-    auth_service: FromDishka[AuthService],
 ):
     return await auth_service.switch_context(current_user.id, tenant_id)
 
@@ -146,8 +146,8 @@ async def switch_tenant(
 @private_router.get("/users/me")
 @inject
 async def get_me(
-    current_user: User = Depends(get_current_user),
     user_service: FromDishka[UserService],
+    current_user: User = Depends(get_current_user),
 ):
     user = await user_service.get_me(current_user.id)
     return {
@@ -164,9 +164,9 @@ async def get_me(
 @private_router.patch("/users/me")
 @inject
 async def update_me(
+    user_service: FromDishka[UserService],
     data: UpdateMeRequest,
     current_user: User = Depends(get_current_user),
-    user_service: FromDishka[UserService],
 ):
     user = await user_service.update_me(current_user.id, data.full_name, data.phone)
     return {
@@ -183,9 +183,9 @@ async def update_me(
 @private_router.post("/users/me/password")
 @inject
 async def change_password(
+    user_service: FromDishka[UserService],
     data: ChangePasswordRequest,
     current_user: User = Depends(get_current_user),
-    user_service: FromDishka[UserService],
 ):
     await user_service.change_password(current_user.id, data.password, data.password_confirm)
     await revoke_access(current_user.id)
