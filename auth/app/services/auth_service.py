@@ -7,19 +7,16 @@ import uuid
 
 import bcrypt
 from fastapi import HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.uow import AuthUnitOfWork
+from app.services.jwt_services import JWTService
 from core.invite_tokens import invite_key
 from core.redis import rdb
 from core.revocation import revoke_access
 from infra.email.sender import OTPSender
 from infra.sms.sender import SMSSender
 from models.tenants import UserStatus
-from repo.user import UserRepository
 from schemas.auth_schemas import LoginRequest, RegisterRequest, TokenPair, TokenType
-
-# from schemas.auth_schemas import TokenPayload, TokenType
-from app.services.jwt_services import JWTService
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -67,29 +64,28 @@ def send_otp(data, code) -> bool:
 class AuthService:
     """Service for authentication operations"""
 
-    def __init__(self, jwt_service: JWTService) -> None:
+    def __init__(self, uow: AuthUnitOfWork, jwt_service: JWTService) -> None:
+        self.uow = uow
         self.jwt_service = jwt_service
 
     async def set_password(
         self,
         user_id: uuid.UUID,
         password: str,
-        db: AsyncSession,
     ) -> TokenPair:
-        user_repo = UserRepository(db)
-        user = await user_repo.get_by_id(user_id)
+        user = await self.uow.users.get_by_id(user_id)
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
-        await user_repo.update(user, password_hash=self.jwt_service.password_hash(password))
+        await self.uow.users.update(user, password_hash=self.jwt_service.password_hash(password))
         return self.jwt_service.create_token_pair(
             user_id=user.id, role=user.role.value if user.role else None
         )
 
-    async def request_password_reset(self, email: str, db: AsyncSession) -> None:
+    async def request_password_reset(self, email: str) -> None:
         """Отправка кода сброса. Наружу ничего не сообщает о наличии email."""
         if await is_throttled(f"pwd_forgot:{email.lower()}", PASSWORD_RESET_THROTTLE):
             return
-        user = await UserRepository(db).get_by_email(email)
+        user = await self.uow.users.get_by_email(email)
         if not user:
             return
         code = "".join(secrets.choice("0123456789") for _ in range(6))
@@ -109,7 +105,6 @@ class AuthService:
         email: str,
         code: str,
         new_password: str,
-        db: AsyncSession,
     ) -> None:
         code_key, attempts_key = _reset_keys(email)
         attempts = await rdb.incr(attempts_key)
@@ -122,18 +117,16 @@ class AuthService:
             stored = stored.decode()
         if stored is None or not hmac.compare_digest(stored, _reset_hash(email, code)):
             raise HTTPException(status_code=400, detail="Invalid or expired code")
-        user_repo = UserRepository(db)
-        user = await user_repo.get_by_email(email)
+        user = await self.uow.users.get_by_email(email)
         if not user:
             raise HTTPException(status_code=400, detail="Invalid or expired code")
-        await user_repo.update(user, password_hash=self.jwt_service.password_hash(new_password))
+        await self.uow.users.update(user, password_hash=self.jwt_service.password_hash(new_password))
         await rdb.delete(code_key, attempts_key)
         await revoke_access(user.id)
 
     async def login(
         self,
         request: LoginRequest,
-        db: AsyncSession,
         tenant_id: int | str | uuid.UUID | None = None,
     ) -> TokenPair:
         """User login"""
@@ -142,8 +135,7 @@ class AuthService:
         if fails and int(fails) >= LOGIN_MAX_FAILS:
             raise HTTPException(status_code=429, detail="Too many requests")
 
-        user_repo = UserRepository(db)
-        user = await user_repo.get_by_email(request.email)
+        user = await self.uow.users.get_by_email(request.email)
         hashed = user.password_hash if user and user.password_hash else _DUMMY_HASH
         valid = self.jwt_service.verify_password(request.password, hashed)
         if not user or not user.password_hash or not valid:
@@ -164,19 +156,16 @@ class AuthService:
     async def register(
         self,
         data: RegisterRequest,
-        db: AsyncSession,
     ) -> TokenPair:
         """Full registration: user + organization + owner"""
-        user_repo = UserRepository(db)
-
-        existing = await user_repo.get_by_email(data.email)
+        existing = await self.uow.users.get_by_email(data.email)
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User with this email already exists",
             )
 
-        user = await user_repo.create_user(data)
+        user = await self.uow.users.create_user(data)
 
         # Generate 4-digit code
         code = f"{secrets.randbelow(10000):04d}"
@@ -199,7 +188,7 @@ class AuthService:
             role="owner",
         )
 
-    async def refresh(self, refresh_token: str, db: AsyncSession) -> TokenPair:
+    async def refresh(self, refresh_token: str) -> TokenPair:
         payload = self.jwt_service.verify_token(refresh_token, token_type=TokenType.REFRESH)
 
         if await is_throttled(f"refresh:{payload.sub}", 5):
@@ -211,14 +200,13 @@ class AuthService:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
         )
-        user_repo = UserRepository(db)
-        user = await user_repo.get_by_id(payload.sub)
+        user = await self.uow.users.get_by_id(payload.sub)
         if not user or user.status == UserStatus.suspended:
             raise credentials_exception
 
         member = None
         if payload.tenant_id:
-            membership = await user_repo.get_membership(user.id, uuid.UUID(str(payload.tenant_id)))
+            membership = await self.uow.users.get_membership(user.id, uuid.UUID(str(payload.tenant_id)))
             if not membership:
                 raise credentials_exception
             member = membership.role
@@ -230,7 +218,7 @@ class AuthService:
             member=member,
         )
 
-    async def accept_invite(self, token: str, password: str, db: AsyncSession) -> TokenPair:
+    async def accept_invite(self, token: str, password: str) -> TokenPair:
         """Принять приглашение: токен одноразовый, пароль задаёт сам сотрудник"""
         invalid = HTTPException(status_code=400, detail="Invalid or expired invite")
 
@@ -238,12 +226,11 @@ class AuthService:
         if not user_id:
             raise invalid
 
-        user_repo = UserRepository(db)
-        user = await user_repo.get_by_id(user_id)
+        user = await self.uow.users.get_by_id(user_id)
         if not user:
             raise invalid
 
-        await user_repo.update(
+        await self.uow.users.update(
             user,
             password_hash=self.jwt_service.password_hash(password),
             status=UserStatus.active,
@@ -252,7 +239,7 @@ class AuthService:
 
         return self.jwt_service.create_token_pair(user_id=user.id, role=user.role)
 
-    async def verify_code(self, user_id: str, code: str, db: AsyncSession) -> str:
+    async def verify_code(self, user_id: str, code: str) -> str:
         lock_key = f"activated_lock:{user_id}"
 
         # 1. Throttle check
@@ -268,8 +255,7 @@ class AuthService:
         log.info(f"AUTH_VERIFY: lock set for user={user_id}")
 
         # 2. Status check
-        user_repo = UserRepository(db)
-        user = await user_repo.get_by_id(user_id)
+        user = await self.uow.users.get_by_id(user_id)
         if not user:
             log.error(f"AUTH_VERIFY: user_not_found {user_id}")
             return "user_not_found"
@@ -298,7 +284,7 @@ class AuthService:
 
         # 4. Success flow
         user.status = UserStatus.trial
-        await user_repo.update(user)
+        await self.uow.users.update(user)
         await rdb.delete(f"auth:{user_id}")
         await rdb.delete(attempts_key)
         await rdb.delete(f"user:{user_id}")
@@ -307,13 +293,12 @@ class AuthService:
         return "ok"
 
     async def switch_context(
-        self, db: AsyncSession, user_id: uuid.UUID, tenant_id: uuid.UUID | None = None
+        self, user_id: uuid.UUID, tenant_id: uuid.UUID | None = None
     ):
         """
         Switch user context and issue a new token pair.
         """
-        user_repo = UserRepository(db)
-        result = await user_repo.get_membership(user_id, tenant_id)
+        result = await self.uow.users.get_membership(user_id, tenant_id)
 
         if not result:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No access to tenant")
@@ -323,7 +308,7 @@ class AuthService:
         else:
             membership = result
 
-        user = await user_repo.get_by_id(user_id)
+        user = await self.uow.users.get_by_id(user_id)
 
         res = self.jwt_service.create_token_pair(
             user_id=user_id,

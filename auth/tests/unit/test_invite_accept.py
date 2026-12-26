@@ -6,15 +6,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.api.auth import public_router
-from app.core.dependencies import get_auth_service
-from core.dependencies import get_db
+from app.services.auth_service import AuthService
 
 
 def make_client(auth_service) -> TestClient:
     app = FastAPI()
     app.include_router(public_router)
-    app.dependency_overrides[get_auth_service] = lambda: auth_service
-    app.dependency_overrides[get_db] = lambda: MagicMock()
+    app.dependency_overrides[AuthService] = lambda: auth_service
     return TestClient(app)
 
 
