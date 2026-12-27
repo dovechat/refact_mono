@@ -15,18 +15,22 @@ from app.schemas.admin_schemas import (
 )
 from infra.crypto import encrypt
 from models.lines import InstanceStatus
-from repo.conversation_repo import ConversationRepository
-from repo.instance_repo import InstanceRepository as MonoInstanceRepository
 from repo.line_repo import ChannelAccountRepository
-from repo.message_repo import MessageRepository
 from services.cleanup_service import CleanupService
 
 log = logging.getLogger("uvicorn.error")
 
 
 class AdminInstanceService:
-    def __init__(self, uow: AdminUnitOfWork) -> None:
+    def __init__(
+        self,
+        uow: AdminUnitOfWork,
+        cleanup_service: CleanupService,
+        channel_account_repo: ChannelAccountRepository,
+    ) -> None:
         self._uow = uow
+        self._cleanup_service = cleanup_service
+        self._channel_account_repo = channel_account_repo
 
     async def list_instances(
         self,
@@ -111,19 +115,12 @@ class AdminInstanceService:
         old_line_id = instance.allocated_to_line_id
 
         if old_line_id:
-            channel_account_repo = ChannelAccountRepository(self._uow.session)
-            channels = await channel_account_repo.get_by_line(old_line_id)
-            cleanup = CleanupService(
-                conversation_repo=ConversationRepository(self._uow.session),
-                message_repo=MessageRepository(self._uow.session),
-                channel_account_repo=channel_account_repo,
-                instance_repo=MonoInstanceRepository(self._uow.session),
-            )
+            channels = await self._channel_account_repo.get_by_line(old_line_id)
             log.info(f"clean_instance channels for line {old_line_id}: {[ch.channel_type.value for ch in channels]}")
             for ch in channels:
                 if ch.channel_type.value == "whatsapp_green":
                     log.info(f"clean_instance calling cleanup_line with channel_type={ch.channel_type.value}")
-                    await cleanup.cleanup_line(old_line_id, channel_type=ch.channel_type.value)
+                    await self._cleanup_service.cleanup_line(old_line_id, channel_type=ch.channel_type.value)
             if not any(ch.channel_type.value == "whatsapp_green" for ch in channels):
                 await self._uow.instances.release(instance)
         else:

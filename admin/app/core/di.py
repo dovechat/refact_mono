@@ -21,7 +21,12 @@ from app.services.line_service import AdminLineService
 from app.services.stats_service import AdminAuditService, AdminStatsService
 from app.services.tenant_service import AdminTenantService
 from core.database import AsyncSessionLocal
+from repo.conversation_repo import ConversationRepository
+from repo.instance_repo import InstanceRepository as MonoInstanceRepository
+from repo.line_repo import ChannelAccountRepository
 from repo.membership_repo import MembershipRepository
+from repo.message_repo import MessageRepository
+from services.cleanup_service import CleanupService
 
 
 class AdminProvider(Provider):
@@ -37,6 +42,11 @@ class AdminProvider(Provider):
     admin_tenant_repo = provide(AdminTenantRepository)
     admin_user_repo = provide(AdminUserRepository)
     membership_repo = provide(MembershipRepository)
+    channel_account_repo = provide(ChannelAccountRepository)
+    conversation_repo = provide(ConversationRepository)
+    message_repo = provide(MessageRepository)
+    mono_instance_repo = provide(MonoInstanceRepository)
+    cleanup_service = provide(CleanupService)
 
     billing_service = provide(AdminBillingService)
     instance_service = provide(AdminInstanceService)

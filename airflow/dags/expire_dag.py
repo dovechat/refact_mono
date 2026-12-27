@@ -41,22 +41,10 @@ async def _stop_tg_channel(line_id) -> None:
 
 
 async def _expire_channels(now: datetime) -> None:
-    async with get_session() as session:
-        channel_account_repo = ChannelAccountRepository(session)
-        service = LineService(
-            line_repo=LineRepository(session),
-            channel_account_repo=channel_account_repo,
-        )
-        notification_service = NotificationService(
-            settings_repo=NotificationSettingsRepository(session),
-            log_repo=NotificationLogRepository(session),
-        )
-        cleanup_service = CleanupService(
-            conversation_repo=ConversationRepository(session),
-            message_repo=MessageRepository(session),
-            channel_account_repo=channel_account_repo,
-            instance_repo=InstanceRepository(session),
-        )
+    async with transaction() as rc:
+        service = await rc.get(LineService)
+        notification_service = await rc.get(NotificationService)
+        cleanup_service = await rc.get(CleanupService)
 
         results = await service.expire_channels(now)
 

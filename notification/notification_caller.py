@@ -4,7 +4,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_session
-from notification.notification_repo import NotificationLogRepository, NotificationSettingsRepository
+from notification.di import container
 from notification.notification_service import NotificationService
 from repo.line_repo import LineRepository
 
@@ -25,19 +25,19 @@ async def notify_connection_error(
 
 
 async def _do_notify(db: AsyncSession, line_id: uuid.UUID, channel_type: str | None = None):
-    line = await LineRepository(db).get_by_id(line_id)
-    log.info(f"notify_connection_error line {line}")
-    if line:
-        notification_service = NotificationService(
-            NotificationSettingsRepository(db), NotificationLogRepository(db)
-        )
-        log.info(
-            f"notify_connection_error notification_service {notification_service} "
-            f"tenant_id {line.tenant_id} name {line.name} channel_type {channel_type}"
-        )
-        await notification_service.notify_line_connection_error(
-            tenant_id=line.tenant_id,
-            line_name=line.name,
-            channel_type=channel_type,
-        )
-        log.info(f"notify_connection_error notify_line_connection_error ")
+    async with container(context={AsyncSession: db}) as rc:
+        line_repo = await rc.get(LineRepository)
+        line = await line_repo.get_by_id(line_id)
+        log.info(f"notify_connection_error line {line}")
+        if line:
+            notification_service = await rc.get(NotificationService)
+            log.info(
+                f"notify_connection_error notification_service {notification_service} "
+                f"tenant_id {line.tenant_id} name {line.name} channel_type {channel_type}"
+            )
+            await notification_service.notify_line_connection_error(
+                tenant_id=line.tenant_id,
+                line_name=line.name,
+                channel_type=channel_type,
+            )
+            log.info(f"notify_connection_error notify_line_connection_error ")

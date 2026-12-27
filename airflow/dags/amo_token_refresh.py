@@ -6,10 +6,11 @@ import os
 from datetime import datetime, timedelta
 
 from airflow.providers.standard.operators.python import PythonOperator
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from airflow import DAG
 from core.config import settings
-from core.database import get_session
+from dag_di import transaction
 from infra.crypto import decrypt, encrypt
 
 log = logging.getLogger("airflow.task")
@@ -35,7 +36,8 @@ async def _refresh_amo_tokens() -> None:
     from crm.app.services.providers.amocrm.client import AmoCrmClient
     from models.crm import CrmAccount
 
-    async with get_session() as session:
+    async with transaction() as rc:
+        session = await rc.get(AsyncSession)
         result = await session.execute(
             select(CrmAccount).where(
                 CrmAccount.crm_type == "amocrm",

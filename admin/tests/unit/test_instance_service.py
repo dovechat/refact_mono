@@ -56,11 +56,21 @@ def make_instance(**kwargs):
     return inst
 
 
+def make_service(uow):
+    channel_account_repo = MagicMock()
+    channel_account_repo.get_by_line = AsyncMock(return_value=[])
+    return AdminInstanceService(
+        uow,
+        cleanup_service=MagicMock(),
+        channel_account_repo=channel_account_repo,
+    )
+
+
 class TestListInstances:
     async def test_returns_instances_with_counts(self):
         instances = [make_instance(), make_instance()]
         uow = make_uow(instances=instances, idle_count=1, allocated_count=1)
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         result = await service.list_instances(
             skip=0,
@@ -78,7 +88,7 @@ class TestListInstances:
 class TestCreateInstance:
     async def test_creates_new_instance(self):
         uow = make_uow(existing=[])
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         result = await service.create_instance(
             CreateInstanceRequest(provider="green", external_id="ext-123", token="test-token"),
@@ -93,7 +103,7 @@ class TestCreateInstance:
 
     async def test_raises_409_if_duplicate_external_id(self):
         uow = make_uow(existing=[make_instance()])
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         with pytest.raises(HTTPException) as exc_info:
             await service.create_instance(
@@ -109,7 +119,7 @@ class TestCleanInstance:
         line_id = uuid4()
         inst = make_instance(status="allocated", allocated_to_line_id=line_id)
         uow = make_uow(instance=inst)
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         result = await service.clean_instance(inst.id, actor_id=uuid4())
 
@@ -118,7 +128,7 @@ class TestCleanInstance:
 
     async def test_raises_404_when_not_found(self):
         uow = make_uow(instance=None)
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         with pytest.raises(HTTPException) as exc_info:
             await service.clean_instance(uuid4(), actor_id=uuid4())
@@ -129,7 +139,7 @@ class TestCleanInstance:
         line_id = uuid4()
         inst = make_instance(allocated_to_line_id=line_id)
         uow = make_uow(instance=inst)
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         await service.clean_instance(inst.id, actor_id=uuid4())
 
@@ -145,7 +155,7 @@ class TestBulkClean:
 
         # get_instance возвращает разные инстансы по очереди
         uow.instances.get_instance = AsyncMock(side_effect=[inst1, inst2])
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         result = await service.bulk_clean(
             BulkCleanRequest(instance_ids=[inst1.id, inst2.id]),
@@ -160,7 +170,7 @@ class TestBulkClean:
         missing_id = uuid4()
         uow = make_uow()
         uow.instances.get_instance = AsyncMock(side_effect=[inst, None])
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         result = await service.bulk_clean(
             BulkCleanRequest(instance_ids=[inst.id, missing_id]),
@@ -175,7 +185,7 @@ class TestDeleteInstance:
     async def test_deletes_idle_instance(self):
         inst = make_instance(status="idle")
         uow = make_uow(instance=inst)
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         await service.delete_instance(inst.id, actor_id=uuid4())
 
@@ -184,7 +194,7 @@ class TestDeleteInstance:
     async def test_raises_409_for_allocated(self):
         inst = make_instance(status=InstanceStatus.busy)
         uow = make_uow(instance=inst)
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         with pytest.raises(HTTPException) as exc_info:
             await service.delete_instance(inst.id, actor_id=uuid4())
@@ -193,7 +203,7 @@ class TestDeleteInstance:
 
     async def test_raises_404_when_not_found(self):
         uow = make_uow(instance=None)
-        service = AdminInstanceService(uow)
+        service = make_service(uow)
 
         with pytest.raises(HTTPException) as exc_info:
             await service.delete_instance(uuid4(), actor_id=uuid4())

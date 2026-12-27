@@ -49,21 +49,14 @@ async def _stop_tg_channel(line_id) -> None:
 async def _expire_trial_users(now: datetime) -> None:
     cutoff = (now - timedelta(days=TRIAL_DAYS)).astimezone(timezone.utc).replace(tzinfo=None)
 
-    async with get_session() as session:
-        user_repo = UserRepository(session)
-        membership_repo = MembershipRepository(session)
-        line_repo = LineRepository(session)
-        channel_account_repo = ChannelAccountRepository(session)
-        notification_service = NotificationService(
-            settings_repo=NotificationSettingsRepository(session),
-            log_repo=NotificationLogRepository(session),
-        )
-        cleanup_service = CleanupService(
-            conversation_repo=ConversationRepository(session),
-            message_repo=MessageRepository(session),
-            channel_account_repo=channel_account_repo,
-            instance_repo=InstanceRepository(session),
-        )
+    async with transaction() as rc:
+        session = await rc.get(AsyncSession)
+        user_repo = await rc.get(UserRepository)
+        membership_repo = await rc.get(MembershipRepository)
+        line_repo = await rc.get(LineRepository)
+        channel_account_repo = await rc.get(ChannelAccountRepository)
+        notification_service = await rc.get(NotificationService)
+        cleanup_service = await rc.get(CleanupService)
 
         result = await session.execute(
             select(User).where(
