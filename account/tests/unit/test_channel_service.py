@@ -53,7 +53,6 @@ def channel_service():
         channel_repo=mock_channel_repo,
         line_repo=mock_line_repo,
         instance_repo=AsyncMock(),
-        crm_line_repo=AsyncMock(),
     )
 
 
@@ -68,7 +67,6 @@ def channel_service_waba():
         channel_repo=mock_channel,
         line_repo=mock_line,
         instance_repo=mock_instance,
-        crm_line_repo=AsyncMock(),
     )
 
 

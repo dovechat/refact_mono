@@ -7,20 +7,10 @@ from datetime import datetime, timedelta, timezone
 from airflow.providers.standard.operators.python import PythonOperator
 
 from airflow import DAG
-from core.database import get_session
+from dag_di import transaction
 from models.notifications import NotificationSettings  # noqa: F401
 from models.tenants import Tenant  # noqa: F401
-from notification.notification_repo import (
-    NotificationLogRepository,
-    NotificationSettingsRepository,
-)
 from notification.notification_service import NotificationService
-from repo.billing_repo import (
-    BalanceLedgerRepository,
-    BalanceRepository,
-    TariffRepository,
-)
-from repo.line_repo import ChannelAccountRepository, LineRepository
 from services.billing_service import BillingService
 
 log = logging.getLogger("airflow.task")
@@ -34,18 +24,9 @@ DEFAULT_ARGS = {
 
 
 async def _charge_lines(period: datetime) -> None:
-    async with get_session() as session:
-        service = BillingService(
-            line_repo=LineRepository(session),
-            balance_repo=BalanceRepository(session),
-            ledger_repo=BalanceLedgerRepository(session),
-            tariff_repo=TariffRepository(session),
-            channel_account_repo=ChannelAccountRepository(session),
-        )
-        notification_service = NotificationService(
-            settings_repo=NotificationSettingsRepository(session),
-            log_repo=NotificationLogRepository(session),
-        )
+    async with transaction() as rc:
+        service = await rc.get(BillingService)
+        notification_service = await rc.get(NotificationService)
         results = await service.charge_channels(period.date())
         for item in results["blocked_lines"]:
             await notification_service.notify_line_blocked(

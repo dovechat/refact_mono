@@ -8,21 +8,11 @@ from airflow.providers.standard.operators.python import PythonOperator
 
 from airflow import DAG
 from core.config import settings
-from core.database import get_session
+from dag_di import transaction
 from models.lines import Line  # noqa: F401
 from models.notifications import NotificationSettings  # noqa: F401
 from models.tenants import Tenant  # noqa: F401
-from notification.notification_repo import (
-    NotificationLogRepository,
-    NotificationSettingsRepository,
-)
 from notification.notification_service import NotificationService
-from repo.billing_repo import (
-    BalanceLedgerRepository,
-    BalanceRepository,
-    TariffRepository,
-)
-from repo.line_repo import LineRepository
 from services.billing_service import BillingService
 
 log = logging.getLogger("airflow.task")
@@ -31,17 +21,9 @@ log = logging.getLogger("airflow.task")
 async def _check_low_balance() -> None:
     warn_days = list(settings.low_balance_warn_days)
 
-    async with get_session() as session:
-        billing_service = BillingService(
-            line_repo=LineRepository(session),
-            balance_repo=BalanceRepository(session),
-            ledger_repo=BalanceLedgerRepository(session),
-            tariff_repo=TariffRepository(session),
-        )
-        notification_service = NotificationService(
-            settings_repo=NotificationSettingsRepository(session),
-            log_repo=NotificationLogRepository(session),
-        )
+    async with transaction() as rc:
+        billing_service = await rc.get(BillingService)
+        notification_service = await rc.get(NotificationService)
 
         targets = await billing_service.get_low_balance_tenants(warn_days)
 

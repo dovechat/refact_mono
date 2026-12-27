@@ -9,18 +9,10 @@ from airflow.providers.standard.operators.python import PythonOperator
 
 from airflow import DAG
 from core.config import settings
-from core.database import get_session
+from dag_di import transaction
 from models.notifications import NotificationSettings  # noqa: F401
 from models.tenants import Tenant  # noqa: F401
-from notification.notification_repo import (
-    NotificationLogRepository,
-    NotificationSettingsRepository,
-)
 from notification.notification_service import NotificationService
-from repo.conversation_repo import ConversationRepository
-from repo.instance_repo import InstanceRepository
-from repo.line_repo import ChannelAccountRepository, LineRepository
-from repo.message_repo import MessageRepository
 from services.cleanup_service import CleanupService
 from services.line_service import LineService
 

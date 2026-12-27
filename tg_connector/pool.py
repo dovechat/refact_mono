@@ -291,7 +291,11 @@ class ConnectionPool:
                 },
             )
             log.info(f"[pool] eligible accounts: {len(accounts)}")
-            return [(str(a.line_id), a.phone or "") for a in accounts]
+            return [
+                (str(a.line_id), a.phone or "")
+                for a in accounts
+                if (a.credentials_encrypted or {}).get("encrypted_data")
+            ]
 
     def get_client(self, line_id: str) -> TelegramClientWrapper | None:
         conn = self.connections.get(str(line_id))

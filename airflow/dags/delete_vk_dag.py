@@ -13,7 +13,7 @@ import redis
 from airflow.providers.standard.operators.python import PythonOperator
 
 from airflow import DAG
-from core.database import get_session
+from dag_di import transaction
 from infra.crypto import decrypt
 from repo.conversation_repo import ConversationRepository
 from repo.line_repo import ChannelAccountRepository, LineRepository
@@ -66,11 +66,12 @@ async def _sync_vk_deletes_once() -> None:
         from crm.app.services.crm_service import CrmService
 
     r = redis.Redis(host="redis", port=6379, db=0)
-    async with get_session() as session:
-        channel_repo = ChannelAccountRepository(session)
-        line_repo = LineRepository(session)
-        conv_repo = ConversationRepository(session)
-        msg_repo = MessageRepository(session)
+    async with transaction() as rc:
+        session = await rc.get(AsyncSession)
+        channel_repo = await rc.get(ChannelAccountRepository)
+        line_repo = await rc.get(LineRepository)
+        conv_repo = await rc.get(ConversationRepository)
+        msg_repo = await rc.get(MessageRepository)
 
         vk_accounts = await channel_repo.get_multi(filters={"channel_type": "vk"})
 

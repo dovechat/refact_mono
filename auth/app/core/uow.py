@@ -29,13 +29,13 @@ class UnitOfWork:
 
 
 class AuthUnitOfWork(UnitOfWork):
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, users: UserRepository):
         super().__init__(session)
-        self.users = UserRepository(self.session)
+        self.users = users
 
 
 async def auth_transaction(request: Request) -> AsyncIterator[None]:
     """Граница транзакции запроса: commit при успехе, rollback при исключении."""
     session = await request.state.dishka_container.get(AsyncSession)
-    async with AuthUnitOfWork(session):
+    async with UnitOfWork(session):
         yield

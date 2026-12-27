@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.api.main import app
-from app.core.green_token import green_webhook_token
+from core.green_token import green_webhook_token
 from core.config import settings
 from repo.instance_repo import InstanceRepository
 

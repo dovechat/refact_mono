@@ -29,11 +29,15 @@ class UnitOfWork:
 
 
 class TenantMembershipUoW(UnitOfWork):
-    def __init__(self, session: AsyncSession):
+    def __init__(
+        self,
+        session: AsyncSession,
+        tenants: TenantRepository,
+        memberships: MembershipRepository,
+    ):
         super().__init__(session)
-        # MembershipRepository needs model AND session
-        self.tenants = TenantRepository(self.session)
-        self.memberships = MembershipRepository(self.session)
+        self.tenants = tenants
+        self.memberships = memberships
 
 
 async def account_transaction(request: Request) -> AsyncIterator[None]:

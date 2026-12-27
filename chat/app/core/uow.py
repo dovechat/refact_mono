@@ -3,9 +3,6 @@ from collections.abc import AsyncIterator
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.chat_repo import ChatRepository
-from app.repositories.message_repo import MessageRepository
-
 
 class UnitOfWork:
     def __init__(self, session: AsyncSession):
@@ -28,15 +25,8 @@ class UnitOfWork:
         await self.session.rollback()
 
 
-class ChatUoW(UnitOfWork):
-    def __init__(self, session: AsyncSession):
-        super().__init__(session)
-        self.conversations = ChatRepository(session)
-        self.messages = MessageRepository(session)
-
-
 async def chat_transaction(request: Request) -> AsyncIterator[None]:
     """Граница транзакции запроса: commit при успехе, rollback при исключении."""
     session = await request.state.dishka_container.get(AsyncSession)
-    async with ChatUoW(session):
+    async with UnitOfWork(session):
         yield

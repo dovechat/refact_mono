@@ -85,7 +85,7 @@ async def test_remove_line_permission(
     # Сначала выдадим разрешение
     add_resp = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/members/line-permissions",
-        json={"user_id": str(test_user.id), "line_id": str(test_line.id), "action": "send"},
+        json={"user_id": str(test_user.id), "line_id": str(test_line.id), "action": "member"},
         headers=token_with_tenant,
     )
     assert add_resp.status_code == 201
