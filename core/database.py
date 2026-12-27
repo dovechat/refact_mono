@@ -45,29 +45,3 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 get_session = asynccontextmanager(get_db)
-
-
-async def get_db_read() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency to get read-only DB session."""
-    async with AsyncSessionLocal() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()
-
-
-async def get_db_write() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency to get write DB session."""
-    async with AsyncSessionLocal() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()

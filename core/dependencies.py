@@ -2,39 +2,26 @@ import json
 import logging
 
 import jwt
+from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_db
 from core.redis import rdb
 from core.revocation import is_revoked
 from core.security import ALGORITHMS, SECRET_KEY
-from repo.line_repo import ChannelAccountRepository, LineRepository
-from repo.tenant_repo import TenantRepository
-
-# from app.repositories.contact import ContactRepository
 from repo.user import UserRepository
 from schemas.auth_schemas import TokenPayload, UserContext
-from services.line_service import LineService
 
 log = logging.getLogger("uvicorn.error")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
-# Global redis instance
-# rdb = redis.from_url("redis://redis:6379", decode_responses=True)
 
-
-async def get_user_repository(db: AsyncSession = Depends(get_db)) -> UserRepository:
-    """Get user repository instance."""
-    return UserRepository(db)
-
-
+@inject
 async def get_current_user(
+    user_repo: FromDishka[UserRepository],
     token: str = Depends(oauth2_scheme),
-    user_repo: UserRepository = Depends(get_user_repository),
 ) -> UserContext:
     """Validate JWT token and return current user context."""
     credentials_exception = HTTPException(
@@ -98,27 +85,3 @@ async def get_verified_user(
             detail="Account is not verified",
         )
     return current_user
-
-
-# ------- tenants
-async def get_tenant_repo(db: AsyncSession = Depends(get_db)) -> TenantRepository:
-    """Get tenant repository instance."""
-    return TenantRepository(db)
-
-
-# ------- lines
-async def get_line_repo(db: AsyncSession = Depends(get_db)) -> LineRepository:
-    return LineRepository(db)
-
-
-async def get_channel_account_repo(
-    db: AsyncSession = Depends(get_db),
-) -> ChannelAccountRepository:
-    return ChannelAccountRepository(db)
-
-
-async def get_line_service(
-    channel_account_repo: ChannelAccountRepository = Depends(get_channel_account_repo),
-    line_repo: LineRepository = Depends(get_line_repo),
-) -> LineService:
-    return LineService(channel_account_repo, line_repo)

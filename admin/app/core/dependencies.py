@@ -5,10 +5,8 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
-from core.database import get_db
 
 bearer_scheme = HTTPBearer()
 
@@ -29,7 +27,6 @@ def decode_token(token: str) -> dict | None:
 
 async def get_current_admin(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
-    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     payload = decode_token(credentials.credentials)
 
@@ -49,4 +46,3 @@ async def get_current_admin(
 
 
 AdminUser = Annotated[dict, Depends(get_current_admin)]
-DBSession = Annotated[AsyncSession, Depends(get_db)]

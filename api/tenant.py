@@ -1,9 +1,10 @@
 import logging
 
+from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Depends
 from fastapi.security import HTTPBearer
 
-from core.dependencies import get_current_user, get_tenant_repo
+from core.dependencies import get_current_user
 from schemas.auth_schemas import UserContext
 from schemas.tenant_schemas import TenantResponse
 from services.tenant_services import TenantService
@@ -15,16 +16,11 @@ auth_scheme = HTTPBearer()
 tenant_router = APIRouter(tags=["Tenant"], prefix="/tenant", dependencies=[Depends(auth_scheme)])
 
 
-def get_tenant_service(
-    tenant_repo=Depends(get_tenant_repo),
-) -> TenantService:
-    return TenantService(tenant_repo)
-
-
 @tenant_router.get("/", response_model=list[TenantResponse])
+@inject
 async def list_tenants(
+    tenant_service: FromDishka[TenantService],
     current_user: UserContext = Depends(get_current_user),
-    tenant_service: TenantService = Depends(get_tenant_service),
 ):
     """Get all tenants"""
     return await tenant_service.get_all_tenants(current_user=current_user)

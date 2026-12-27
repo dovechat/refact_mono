@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import List, Optional, Tuple
 
 import httpx
-from fastapi import Depends, HTTPException, UploadFile
+from fastapi import HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.chat_repo import ChatRepository
@@ -25,7 +25,6 @@ from app.schemas.chat_schemas import (
 from app.senders.factory import SenderFactory
 from app.services.websocket_manager import manager
 from core.config import settings
-from core.dependencies import get_current_user
 from core.redis import rdb
 from infra.crypto import decrypt
 from models.messages import Conversation, Message, MessageDirection, MessageStatus
@@ -562,7 +561,7 @@ class ChatService:
     async def conv_msg(
         self,
         data: MessageCreate,
-        current_user: UserContext = Depends(get_current_user),
+        current_user: UserContext | None = None,
     ) -> Tuple[Conversation, Message]:
         # Verify conversation exists and belongs to tenant
 

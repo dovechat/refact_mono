@@ -22,7 +22,9 @@ from repo.membership_repo import MembershipRepository
 from repo.message_repo import MediaRepository
 from repo.tenant_repo import TenantRepository
 from repo.user import UserRepository
+from services.line_service import LineService as SharedLineService
 from services.storage_service import StorageService
+from services.tenant_services import TenantService
 
 
 class ChatProvider(Provider):
@@ -41,9 +43,11 @@ class ChatProvider(Provider):
     membership_repo = provide(MembershipRepository)
     message_repo = provide(MessageRepository)
     permission_repo = provide(PermissionRepository)
+    shared_line_service = provide(SharedLineService)
     status_service = provide(StatusService)
     storage = provide(StorageService, scope=Scope.APP)
     tenant_repo = provide(TenantRepository)
+    tenant_service = provide(TenantService)
     user_repo = provide(UserRepository)
     webhook_service = provide(WebhookService)
 
