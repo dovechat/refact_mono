@@ -84,29 +84,28 @@ async def test_accept_invite_is_single_use(fake_rdb, monkeypatch):
     repo = MagicMock()
     repo.get_by_id = AsyncMock(return_value=user)
     repo.update = AsyncMock()
-    monkeypatch.setattr(auth_module, "UserRepository", lambda db: repo)
 
     jwt_service = MagicMock()
     jwt_service.password_hash.return_value = "hashed"
     jwt_service.create_token_pair.return_value = {"access_token": "a", "refresh_token": "r"}
-    service = AuthService(jwt_service=jwt_service)
+    service = AuthService(uow=MagicMock(users=repo), jwt_service=jwt_service)
 
     token = await create_invite_token(user.id)
-    result = await service.accept_invite(token, "password123", db=MagicMock())
+    result = await service.accept_invite(token, "password123")
 
     assert result["access_token"] == "a"
     repo.update.assert_awaited_once_with(user, password_hash="hashed", status=UserStatus.active)
 
     with pytest.raises(HTTPException) as exc:
-        await service.accept_invite(token, "password123", db=MagicMock())
+        await service.accept_invite(token, "password123")
     assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio
 async def test_accept_invite_rejects_unknown_token(fake_rdb):
-    service = AuthService(jwt_service=MagicMock())
+    service = AuthService(uow=MagicMock(), jwt_service=MagicMock())
     with pytest.raises(HTTPException) as exc:
-        await service.accept_invite("nope", "password123", db=MagicMock())
+        await service.accept_invite("nope", "password123")
     assert exc.value.status_code == 400
 
 
@@ -120,12 +119,11 @@ async def test_refresh_rejects_removed_member(fake_rdb, monkeypatch):
     repo = MagicMock()
     repo.get_by_id = AsyncMock(return_value=MagicMock(id=uuid.uuid4(), status=UserStatus.active))
     repo.get_membership = AsyncMock(return_value=None)
-    monkeypatch.setattr(auth_module, "UserRepository", lambda db: repo)
     monkeypatch.setattr(auth_module, "is_throttled", AsyncMock(return_value=False))
 
-    service = AuthService(jwt_service=jwt_service)
+    service = AuthService(uow=MagicMock(users=repo), jwt_service=jwt_service)
     with pytest.raises(HTTPException) as exc:
-        await service.refresh("refresh-token", db=MagicMock())
+        await service.refresh("refresh-token")
     assert exc.value.status_code == 401
 
 
@@ -141,11 +139,10 @@ async def test_refresh_keeps_member_role_from_db(fake_rdb, monkeypatch):
     repo = MagicMock()
     repo.get_by_id = AsyncMock(return_value=user)
     repo.get_membership = AsyncMock(return_value=MagicMock(role="admin"))
-    monkeypatch.setattr(auth_module, "UserRepository", lambda db: repo)
     monkeypatch.setattr(auth_module, "is_throttled", AsyncMock(return_value=False))
 
-    service = AuthService(jwt_service=jwt_service)
-    await service.refresh("refresh-token", db=MagicMock())
+    service = AuthService(uow=MagicMock(users=repo), jwt_service=jwt_service)
+    await service.refresh("refresh-token")
 
     kwargs = jwt_service.create_token_pair.call_args.kwargs
     assert kwargs["member"] == "admin"

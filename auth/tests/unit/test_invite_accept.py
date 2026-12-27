@@ -1,18 +1,24 @@
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
+from dishka import Provider, Scope, make_async_container
+from dishka.integrations.fastapi import setup_dishka
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import public_router
 from app.services.auth_service import AuthService
 
 
 def make_client(auth_service) -> TestClient:
+    provider = Provider(scope=Scope.REQUEST)
+    provider.provide(lambda: auth_service, provides=AuthService)
+    provider.provide(lambda: AsyncMock(spec=AsyncSession), provides=AsyncSession)
+
     app = FastAPI()
     app.include_router(public_router)
-    app.dependency_overrides[AuthService] = lambda: auth_service
+    setup_dishka(make_async_container(provider), app)
     return TestClient(app)
 
 
