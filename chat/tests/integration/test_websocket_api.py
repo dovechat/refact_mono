@@ -50,7 +50,7 @@ def test_chat_ws_unauthorized_closes():
 def test_chat_ws_success_connects_and_disconnects():
     app = make_app()
     client = TestClient(app)
-    user = {"sub": "user-1", "tenant_id": "tenant-1", "role": "agent"}
+    user = {"sub": "user-1", "tenant_id": "tenant-1", "member": "agent"}
 
     with (
         patch("app.api.v1.websocket.validate_token", new=AsyncMock(return_value=user)),

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from dishka import Provider, Scope, make_async_container
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.main import app
 from app.services.chat_service import ChatService
@@ -16,6 +17,11 @@ from core.dependencies import get_current_user
 def internal_headers():
     """Заголовок межсервисной авторизации для /internal/* эндпоинтов."""
     return {"X-Internal-Token": settings.internal_api_token}
+
+
+@pytest.fixture
+def crm_enabled(monkeypatch):
+    monkeypatch.setenv("CRM_ENABLED", "true")
 
 
 @pytest.fixture
@@ -43,6 +49,7 @@ def mock_chat_service():
 def override_deps(mock_current_user, mock_chat_service):
     provider = Provider(scope=Scope.REQUEST)
     provider.provide(lambda: mock_chat_service, provides=ChatService)
+    provider.provide(lambda: AsyncMock(spec=AsyncSession), provides=AsyncSession)
     original_container = app.state.dishka_container
     app.state.dishka_container = make_async_container(provider)
     app.dependency_overrides[get_current_user] = lambda: mock_current_user
@@ -190,6 +197,7 @@ class TestChatIntegration:
         assert response.json() == {"ok": True}
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("crm_enabled")
     async def test_crm_incoming(self, client, override_deps, internal_headers):
         _, mock_service = override_deps
         mock_service.save_crm_incoming = AsyncMock(return_value={"status": "ok"})
@@ -213,6 +221,7 @@ class TestChatIntegration:
         assert response.json() == {"status": "ok"}
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("crm_enabled")
     async def test_crm_robot_send(self, client, override_deps, mock_app_listener, internal_headers):
         _, mock_service = override_deps
         mock_service.robot_send = AsyncMock(return_value={"status": "ok"})
@@ -238,6 +247,7 @@ class TestChatIntegration:
         assert response.json() == {"status": "ok"}
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("crm_enabled")
     async def test_crm_incoming_without_token_401(self, client, override_deps):
         _, mock_service = override_deps
         mock_service.save_crm_incoming = AsyncMock(return_value={"status": "ok"})
@@ -275,6 +285,9 @@ class TestChatIntegration:
         message.user_full_name = None
         message.media = []
         mock_service.conv_msg = AsyncMock(return_value=(MagicMock(), message))
+        conv = MagicMock(channel_type="telegram_bot", client_phone="+1")
+        mock_service.conv_repo.get_by_id = AsyncMock(return_value=conv)
+        mock_service._assert_conversation_access = AsyncMock()
 
         with patch("app.api.v1.chat.kafka_producer") as mock_kafka:
             mock_kafka.send_message = AsyncMock()
