@@ -8,9 +8,10 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.api.main import app
+from core.green_token import green_webhook_token
 from core.database import AsyncSessionLocal
 from infra.crypto import decrypt, encrypt
-from models.lines import ChannelAccount, Line
+from models.lines import ChannelAccount, Instance, InstanceStatus, Line
 from models.tenants import Tenant
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -271,21 +272,42 @@ class TestWebhookTokenVerification:
 
     # --- Green ---
 
-    async def test_green_webhook_invalid_bearer_403(self, client, green_account, caplog):
+    async def test_green_webhook_invalid_bearer_403(self, client, green_account):
         line_id, _ = green_account
         resp = await client.post(
             f"/v1/webhooks/whatsapp/green/{line_id}",
-            json={"typeWebhook": "incomingMessageReceived"},
+            json={
+                "typeWebhook": "incomingMessageReceived",
+                "instanceData": {"idInstance": "test-instance-id"},
+            },
             headers={"webhookUrlToken": "WRONG_TOKEN"},
         )
-        assert resp.status_code == 200
-        assert "Green webhook auth token mismatch" in caplog.text
+        assert resp.status_code == 403
 
     async def test_green_webhook_valid_bearer_200(self, client, green_account):
-        line_id, green_api_token = green_account
-        resp = await client.post(
-            f"/v1/webhooks/whatsapp/green/{line_id}",
-            json={"typeWebhook": "incomingMessageReceived"},
-            headers={"webhookUrlToken": green_api_token},
-        )
-        assert resp.status_code == 200
+        line_id, _ = green_account
+        instance_id = f"test-{uuid.uuid4()}"
+
+        async with AsyncSessionLocal() as session:
+            instance = Instance(
+                external_id=instance_id,
+                status=InstanceStatus.busy,
+                allocated_to_line_id=line_id,
+            )
+            session.add(instance)
+            await session.commit()
+
+        try:
+            resp = await client.post(
+                f"/v1/webhooks/whatsapp/green/{line_id}",
+                json={
+                    "typeWebhook": "incomingMessageReceived",
+                    "instanceData": {"idInstance": instance_id},
+                },
+                headers={"webhookUrlToken": green_webhook_token(instance_id)},
+            )
+            assert resp.status_code == 200
+        finally:
+            async with AsyncSessionLocal() as session:
+                await session.delete(await session.get(Instance, instance.id))
+                await session.commit()

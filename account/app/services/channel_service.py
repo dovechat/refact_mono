@@ -15,6 +15,7 @@ from app.schemas.channel_schemas import (
     VKCredentials,
 )
 from core.config import settings
+from core.green_token import green_webhook_token
 from infra.crypto import decrypt, encrypt
 from models.lines import ChannelAccount, ChannelType, Instance, Line
 from repo.instance_repo import InstanceRepository
@@ -461,7 +462,7 @@ class ChannelAccountService:
 
     async def _set_green_webhook(self, line_id, id_instance, api_token):
         green_wh_url = f"{settings.proxy_green_url}/waInstance{id_instance}/setSettings/{api_token}"
-        our_wh_url = f"{settings.proxy_green_wh}/api/v1/webhooks/whatsapp/green/{line_id}"
+        our_wh_url = f"{settings.proxy_green_wh}/v1/webhooks/whatsapp/green/{line_id}"
         log.info(f"our_wh_url {our_wh_url}")
         try:
             async with httpx.AsyncClient() as client:
@@ -469,7 +470,7 @@ class ChannelAccountService:
                     green_wh_url,
                     json={
                         "webhookUrl": our_wh_url,
-                        "webhookUrlToken": settings.green_api_token,
+                        "webhookUrlToken": green_webhook_token(str(id_instance)),
                         "outgoingWebhook": "yes",
                         "stateWebhook": "yes",
                         "incomingWebhook": "yes",

@@ -6,7 +6,7 @@ from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from app.core.green_token import green_webhook_token
+from core.green_token import green_webhook_token
 from app.core.uow import chat_transaction
 from app.services.webhook_service import WebhookService
 

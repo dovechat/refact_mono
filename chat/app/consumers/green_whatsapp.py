@@ -7,7 +7,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.green_token import green_webhook_token
+from core.green_token import green_webhook_token
 from app.repositories.message_repo import MessageRepository
 from app.services.websocket_manager import manager
 from core.config import settings
