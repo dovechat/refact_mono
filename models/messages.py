@@ -49,6 +49,12 @@ class Conversation(Base):
     updated_at = Column(DateTime, onupdate=func.now())
 
     __table_args__ = (Index("ix_conversations_line_id_channel_type", "line_id", "channel_type"),)
+    __table_args__ = (
+        Index("ix_conversations_line_id_channel_type", "line_id", "channel_type"),
+        UniqueConstraint(
+            "line_id", "channel_type", "client_phone", name="uq_conversations_line_channel_phone"
+        ),
+    )
 
 
 class Message(Base):

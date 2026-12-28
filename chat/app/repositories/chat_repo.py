@@ -243,7 +243,7 @@ class ChatRepository(BaseRepository[Conversation]):
             meta={"username": client_phone} if client_phone else {},
         )
         self.session.add(new_conv)
-        await self.session.commit()
+        await self.session.flush()
         await self.session.refresh(new_conv)
         return new_conv, True
 
