@@ -12,7 +12,7 @@ from app.core.uow import AuthUnitOfWork
 from app.services.jwt_services import JWTService
 from core.invite_tokens import invite_key
 from core.redis import rdb
-from core.revocation import revoke_access
+from core.revocation import is_revoked, revoke_access
 from infra.email.sender import OTPSender
 from infra.sms.sender import SMSSender
 from models.tenants import UserStatus
@@ -200,6 +200,10 @@ class AuthService:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
         )
+
+        if await is_revoked(payload.sub, payload.tenant_id, payload.iat):
+            raise credentials_exception
+
         user = await self.uow.users.get_by_id(payload.sub)
         if not user or user.status == UserStatus.suspended:
             raise credentials_exception

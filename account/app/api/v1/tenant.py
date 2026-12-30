@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, status
-from fastapi.security import HTTPBearer
+from core.cookies import get_access_token
 
 from dishka.integrations.fastapi import FromDishka, inject
 
@@ -27,12 +27,10 @@ from schemas.auth_schemas import UserContext
 
 log = logging.getLogger("uvicorn.error")
 
-auth_scheme = HTTPBearer()
-
 tenant_router = APIRouter(
     tags=["Tenant"],
     prefix="/tenant",
-    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
+    dependencies=[Depends(get_access_token), Depends(account_transaction)],
 )
 
 

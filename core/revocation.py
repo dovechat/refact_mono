@@ -12,9 +12,9 @@ def _key(user_id: str | uuid.UUID, tenant_id: str | uuid.UUID | None = None) -> 
 
 
 async def revoke_access(user_id: str | uuid.UUID, tenant_id: str | uuid.UUID | None = None) -> None:
-    """Все access-токены, выданные до этого момента, перестают работать.
+    """Все access- и refresh-токены, выданные до этого момента, перестают работать.
     С tenant_id: только токены этого пользователя в этом тенанте."""
-    ttl = settings.access_token_expire_minutes * 60 + 60
+    ttl = settings.refresh_token_expire_days * 86400 + 60
     await rdb.set(_key(user_id, tenant_id), int(time.time()), ex=ttl)
 
 

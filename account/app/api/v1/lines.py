@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, status
-from fastapi.security import HTTPBearer
+from core.cookies import get_access_token
 from pydantic import ValidationError
 
 from dishka.integrations.fastapi import FromDishka, inject
@@ -23,12 +23,11 @@ from schemas.auth_schemas import UserContext
 
 log = logging.getLogger("uvicorn.error")
 log.setLevel(logging.DEBUG)
-auth_scheme = HTTPBearer()
 
 line_router = APIRouter(
     tags=["Lines"],
     prefix="/tenants/{tenant_id}/lines",
-    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
+    dependencies=[Depends(get_access_token), Depends(account_transaction)],
 )
 
 # def check_tenant_access(

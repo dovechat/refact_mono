@@ -2,7 +2,7 @@ import uuid
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.security import HTTPBearer
+from core.cookies import get_access_token
 
 from dishka.integrations.fastapi import FromDishka, inject
 
@@ -19,12 +19,10 @@ from core.dependencies import get_current_user
 from models.notifications import NotificationType
 from schemas.auth_schemas import UserContext
 
-auth_scheme = HTTPBearer()
-
 router = APIRouter(
     tags=["Notifications"],
     prefix="/tenants/{tenant_id}/notifications",
-    dependencies=[Depends(auth_scheme), Depends(account_transaction)],
+    dependencies=[Depends(get_access_token), Depends(account_transaction)],
 )
 
 

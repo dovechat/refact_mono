@@ -5,6 +5,7 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from core.cookies import get_access_token
 
 from core.config import settings
 
@@ -26,9 +27,9 @@ def decode_token(token: str) -> dict | None:
 
 
 async def get_current_admin(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
+    token: Annotated[str, Depends(get_access_token)],
 ) -> dict:
-    payload = decode_token(credentials.credentials)
+    payload = decode_token(token)
 
     if payload is None:
         raise HTTPException(

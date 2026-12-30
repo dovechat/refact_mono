@@ -1,11 +1,18 @@
 import logging
 import uuid
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
-from fastapi.security import HTTPBearer, OAuth2PasswordRequestForm
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
+from fastapi.security import OAuth2PasswordRequestForm
 from dishka.integrations.fastapi import FromDishka, inject
 
 from app.core.uow import auth_transaction
+from core.cookies import (
+    REFRESH_COOKIE,
+    check_csrf,
+    clear_auth_cookies,
+    get_access_token,
+    set_auth_cookies,
+)
 from core.dependencies import get_current_user
 from core.revocation import revoke_access
 from schemas.auth_schemas import (
@@ -26,41 +33,67 @@ from app.services.user_service import UserService
 
 log = logging.getLogger("uvicorn.error")
 
-auth_scheme = HTTPBearer()
-
 public_router = APIRouter(tags=["Auth"], prefix="/auth", dependencies=[Depends(auth_transaction)])
-private_router = APIRouter(tags=["Auth"], prefix="/auth", dependencies=[Depends(auth_scheme), Depends(auth_transaction)])
+private_router = APIRouter(
+    tags=["Auth"],
+    prefix="/auth",
+    dependencies=[Depends(get_access_token), Depends(auth_transaction)],
+)
 
 
 @public_router.post("/register", response_model=TokenPair, status_code=status.HTTP_201_CREATED)
 @inject
 async def register(
+    response: Response,
     data: RegisterRequest,
     auth_service: FromDishka[AuthService],
 ) -> TokenPair:
     """Register new user with creating an organization"""
-    return await auth_service.register(
+    tokens = await auth_service.register(
         data=data,
     )
+    set_auth_cookies(response, tokens)
+    return tokens
 
 
 @public_router.post("/refresh", response_model=TokenPair)
 @inject
 async def refresh_token(
+    request: Request,
+    response: Response,
     auth_service: FromDishka[AuthService],
-    refresh_token: str = Body(..., embed=True),
+    refresh_token: str | None = Body(None, embed=True),
 ):
-    return await auth_service.refresh(refresh_token)
+    from_cookie = not refresh_token
+    if not refresh_token:
+        refresh_token = request.cookies.get(REFRESH_COOKIE)
+        if not refresh_token:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        check_csrf(request)
+    tokens = await auth_service.refresh(refresh_token)
+    set_auth_cookies(response, tokens)
+    if from_cookie:
+        return TokenPair(access_token="", refresh_token="")
+    return tokens
+
+
+@public_router.post("/logout")
+async def logout(response: Response) -> dict:
+    clear_auth_cookies(response)
+    return {"ok": True}
 
 
 @public_router.post("/invite/accept", response_model=TokenPair)
 @inject
 async def accept_invite(
+    response: Response,
     data: InviteAcceptRequest,
     auth_service: FromDishka[AuthService],
 ) -> TokenPair:
     """Принять приглашение сотрудника по ссылке из письма"""
-    return await auth_service.accept_invite(data.token, data.password)
+    tokens = await auth_service.accept_invite(data.token, data.password)
+    set_auth_cookies(response, tokens)
+    return tokens
 
 
 @public_router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
@@ -88,6 +121,7 @@ async def password_reset(
 @public_router.post("/login", response_model=TokenPair)
 @inject
 async def login(
+    response: Response,
     auth_service: FromDishka[AuthService],
     form_data: OAuth2PasswordRequestForm = Depends(),
 ) -> TokenPair:
@@ -96,6 +130,7 @@ async def login(
 
     try:
         tokens = await auth_service.login(request=request)
+        set_auth_cookies(response, tokens)
         return tokens
     except HTTPException:
         raise
@@ -136,11 +171,22 @@ async def verify(
 @private_router.post("/switch-tenant")
 @inject
 async def switch_tenant(
+    request: Request,
+    response: Response,
     auth_service: FromDishka[AuthService],
     tenant_id: uuid.UUID | None = None,
     current_user: User = Depends(get_current_user),
 ):
-    return await auth_service.switch_context(current_user.id, tenant_id)
+    tokens = await auth_service.switch_context(current_user.id, tenant_id)
+    set_auth_cookies(response, tokens)
+    if not request.headers.get("authorization", "").lower().startswith("bearer "):
+        return TokenPair(access_token="", refresh_token="")
+    return tokens
+
+
+@private_router.get("/session")
+async def get_session(current_user: User = Depends(get_current_user)) -> dict:
+    return {"tenant_id": current_user.tenant_id}
 
 
 @private_router.get("/users/me")

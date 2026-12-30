@@ -6,6 +6,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.services.websocket_manager import manager
 from core.config import settings
+from core.cookies import ACCESS_COOKIE
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +21,14 @@ async def validate_token(token: str):
         return None
 
 
+def resolve_token(websocket: WebSocket, auth_data: dict) -> str | None:
+    if auth_data.get("token"):
+        return auth_data["token"]
+    if websocket.headers.get("origin") in settings.cors_origins_list:
+        return websocket.cookies.get(ACCESS_COOKIE)
+    return None
+
+
 @router.websocket("/chat/{conversation_id}")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -29,7 +38,7 @@ async def websocket_endpoint(
 
     try:
         auth_data = await asyncio.wait_for(websocket.receive_json(), timeout=5.0)
-        token = auth_data.get("token")
+        token = resolve_token(websocket, auth_data)
     except WebSocketDisconnect:
         return
     except Exception:
@@ -74,7 +83,7 @@ async def tenant_websocket(
 
     try:
         auth_data = await asyncio.wait_for(websocket.receive_json(), timeout=5.0)
-        token = auth_data.get("token")
+        token = resolve_token(websocket, auth_data)
     except WebSocketDisconnect:
         return
     except Exception:
@@ -107,7 +116,7 @@ async def user_websocket(
 
     try:
         auth_data = await asyncio.wait_for(websocket.receive_json(), timeout=5.0)
-        token = auth_data.get("token")
+        token = resolve_token(websocket, auth_data)
     except WebSocketDisconnect:
         return
     except Exception:

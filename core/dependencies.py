@@ -4,6 +4,7 @@ import logging
 import jwt
 from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import Depends, HTTPException
+from core.cookies import get_access_token
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 
@@ -21,7 +22,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 @inject
 async def get_current_user(
     user_repo: FromDishka[UserRepository],
-    token: str = Depends(oauth2_scheme),
+    token: str = Depends(get_access_token),
 ) -> UserContext:
     """Validate JWT token and return current user context."""
     credentials_exception = HTTPException(
