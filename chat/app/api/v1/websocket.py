@@ -7,6 +7,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.services.websocket_manager import manager
 from core.config import settings
 from core.cookies import ACCESS_COOKIE
+from core.revocation import is_revoked
 
 log = logging.getLogger(__name__)
 
@@ -16,9 +17,15 @@ router = APIRouter()
 async def validate_token(token: str):
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        return payload
     except jwt.PyJWTError:
         return None
+    if payload.get("type") != "access":
+        return None
+    if await is_revoked(
+        payload.get("sub"), payload.get("tenant_id"), payload.get("iat"), payload.get("sid")
+    ):
+        return None
+    return payload
 
 
 def resolve_token(websocket: WebSocket, auth_data: dict) -> str | None:

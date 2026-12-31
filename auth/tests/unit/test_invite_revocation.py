@@ -32,6 +32,9 @@ class FakeRedis:
         for k in keys:
             self.data.pop(k, None)
 
+    async def get(self, key):
+        return self.data.get(key)
+
 
 @pytest.fixture
 def fake_rdb(monkeypatch):

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_session
+from core.database import engine, get_session
 from notification.di import NotificationProvider
 from repo.billing_repo import (
     BalanceLedgerRepository,
@@ -62,6 +62,9 @@ container = make_async_container(NotificationProvider(), DagProvider())
 
 @asynccontextmanager
 async def transaction() -> AsyncIterator[AsyncContainer]:
-    async with get_session() as session:
-        async with container(context={AsyncSession: session}) as rc:
-            yield rc
+    try:
+        async with get_session() as session:
+            async with container(context={AsyncSession: session}) as rc:
+                yield rc
+    finally:
+        await engine.dispose()

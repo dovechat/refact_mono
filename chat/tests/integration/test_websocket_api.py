@@ -20,9 +20,13 @@ def make_app():
 
 @pytest.mark.asyncio
 async def test_validate_token_valid():
-    with patch("app.api.v1.websocket.jwt.decode", return_value={"sub": "u1"}):
+    payload = {"sub": "u1", "type": "access"}
+    with (
+        patch("app.api.v1.websocket.jwt.decode", return_value=payload),
+        patch("app.api.v1.websocket.is_revoked", return_value=False),
+    ):
         result = await validate_token("good-token")
-    assert result == {"sub": "u1"}
+    assert result == payload
 
 
 @pytest.mark.asyncio

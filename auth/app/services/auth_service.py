@@ -12,7 +12,7 @@ from app.core.uow import AuthUnitOfWork
 from app.services.jwt_services import JWTService
 from core.invite_tokens import invite_key
 from core.redis import rdb
-from core.revocation import is_revoked, revoke_access
+from core.revocation import is_revoked, revoke_access, revoke_session
 from infra.email.sender import OTPSender
 from infra.sms.sender import SMSSender
 from models.tenants import UserStatus
@@ -188,6 +188,24 @@ class AuthService:
             role="owner",
         )
 
+    async def logout(self, refresh_token: str | None, access_token: str | None) -> None:
+        """Отзывает сессию, которой принадлежат переданные токены."""
+        sids = set()
+        for token, token_type in (
+            (refresh_token, TokenType.REFRESH),
+            (access_token, TokenType.ACCESS),
+        ):
+            if not token:
+                continue
+            try:
+                payload = self.jwt_service.verify_token(token, token_type=token_type)
+            except HTTPException:
+                continue
+            if payload.sid:
+                sids.add(payload.sid)
+        for sid in sids:
+            await revoke_session(sid)
+
     async def refresh(self, refresh_token: str) -> TokenPair:
         payload = self.jwt_service.verify_token(refresh_token, token_type=TokenType.REFRESH)
 
@@ -201,7 +219,7 @@ class AuthService:
             detail="Could not validate credentials",
         )
 
-        if await is_revoked(payload.sub, payload.tenant_id, payload.iat):
+        if await is_revoked(payload.sub, payload.tenant_id, payload.iat, payload.sid):
             raise credentials_exception
 
         user = await self.uow.users.get_by_id(payload.sub)
@@ -220,6 +238,7 @@ class AuthService:
             role=user.role,
             tenant_id=payload.tenant_id,
             member=member,
+            sid=payload.sid,
         )
 
     async def accept_invite(self, token: str, password: str) -> TokenPair:
@@ -297,7 +316,7 @@ class AuthService:
         return "ok"
 
     async def switch_context(
-        self, user_id: uuid.UUID, tenant_id: uuid.UUID | None = None
+        self, user_id: uuid.UUID, tenant_id: uuid.UUID | None = None, sid: str | None = None
     ):
         """
         Switch user context and issue a new token pair.
@@ -319,6 +338,7 @@ class AuthService:
             role=user.role,
             tenant_id=membership.tenant_id,
             member=membership.role,
+            sid=sid,
         )
 
         return res

@@ -29,6 +29,7 @@ class TokenPayload(BaseModel):
     tenant_id: str | uuid.UUID | None = None
     role: str | None = None
     member: str | None = None
+    sid: str | None = None
 
 
 class TokenPair(BaseModel):
@@ -61,6 +62,7 @@ class UserContext(BaseModel):
     role: UserRole | None = None
     member: str | None = None
     status: str | None = None
+    sid: str | None = None
 
     def is_owner(self) -> bool:
         """Check if user is admin or owner"""

@@ -40,7 +40,7 @@ async def get_current_user(
     if token_data.type != "access":
         raise credentials_exception
 
-    if await is_revoked(token_data.sub, token_data.tenant_id, token_data.iat):
+    if await is_revoked(token_data.sub, token_data.tenant_id, token_data.iat, token_data.sid):
         raise credentials_exception
 
     cache_key = f"user:{token_data.sub}"
@@ -73,6 +73,7 @@ async def get_current_user(
         role=token_data.role,
         member=token_data.member,
         tenant_id=token_data.tenant_id,
+        sid=token_data.sid,
     )
 
 

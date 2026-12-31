@@ -13,6 +13,7 @@ import redis
 from airflow.providers.standard.operators.python import PythonOperator
 
 from airflow import DAG
+from sqlalchemy.ext.asyncio import AsyncSession
 from dag_di import transaction
 from infra.crypto import decrypt
 from repo.conversation_repo import ConversationRepository

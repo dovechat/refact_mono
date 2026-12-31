@@ -4,12 +4,10 @@ from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from core.cookies import get_access_token
 
 from core.config import settings
-
-bearer_scheme = HTTPBearer()
+from core.cookies import get_access_token
+from core.revocation import is_revoked
 
 
 def decode_token(token: str) -> dict | None:
@@ -31,7 +29,9 @@ async def get_current_admin(
 ) -> dict:
     payload = decode_token(token)
 
-    if payload is None:
+    if payload is None or await is_revoked(
+        payload.get("sub"), payload.get("tenant_id"), payload.get("iat"), payload.get("sid")
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",

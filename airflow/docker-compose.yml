@@ -36,6 +36,7 @@ x-airflow-common: &airflow-common
     - ..:/mono
     - ../.env:/mono/.env
     - /var/log/airflow:/var/log/airflow
+    - /opt/dchat/dumps:/opt/dchat/dumps
 
 services:
   airflow-scheduler:

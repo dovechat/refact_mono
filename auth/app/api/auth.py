@@ -7,6 +7,7 @@ from dishka.integrations.fastapi import FromDishka, inject
 
 from app.core.uow import auth_transaction
 from core.cookies import (
+    ACCESS_COOKIE,
     REFRESH_COOKIE,
     check_csrf,
     clear_auth_cookies,
@@ -78,7 +79,15 @@ async def refresh_token(
 
 
 @public_router.post("/logout")
-async def logout(response: Response) -> dict:
+@inject
+async def logout(
+    request: Request,
+    response: Response,
+    auth_service: FromDishka[AuthService],
+) -> dict:
+    header = request.headers.get("authorization", "")
+    access = header[7:] if header.lower().startswith("bearer ") else request.cookies.get(ACCESS_COOKIE)
+    await auth_service.logout(request.cookies.get(REFRESH_COOKIE), access)
     clear_auth_cookies(response)
     return {"ok": True}
 
@@ -177,7 +186,7 @@ async def switch_tenant(
     tenant_id: uuid.UUID | None = None,
     current_user: User = Depends(get_current_user),
 ):
-    tokens = await auth_service.switch_context(current_user.id, tenant_id)
+    tokens = await auth_service.switch_context(current_user.id, tenant_id, current_user.sid)
     set_auth_cookies(response, tokens)
     if not request.headers.get("authorization", "").lower().startswith("bearer "):
         return TokenPair(access_token="", refresh_token="")

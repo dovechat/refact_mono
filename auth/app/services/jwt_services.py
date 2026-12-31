@@ -40,6 +40,7 @@ class JWTService:
         role: str | None = None,
         tenant_id: str | uuid.UUID | None = None,
         member: str | None = None,
+        sid: str | None = None,
     ) -> str:
         """Create a single JWT token"""
         payload = {
@@ -48,6 +49,7 @@ class JWTService:
             "role": role.value if hasattr(role, "value") else role,
             "tenant_id": str(tenant_id) if tenant_id else None,
             "member": member,
+            "sid": sid,
             "iat": datetime.now(UTC),
         }
 
@@ -64,10 +66,12 @@ class JWTService:
         role: str | None = None,
         tenant_id: str | None = None,
         member: str | None = None,
+        sid: str | None = None,
     ) -> dict[str, str]:
         """Create access + refresh token pair"""
-        access = self._create_token(user_id, TokenType.ACCESS, role, tenant_id, member)
-        refresh = self._create_token(user_id, TokenType.REFRESH, role, tenant_id, member)
+        sid = sid or uuid.uuid4().hex
+        access = self._create_token(user_id, TokenType.ACCESS, role, tenant_id, member, sid)
+        refresh = self._create_token(user_id, TokenType.REFRESH, role, tenant_id, member, sid)
 
         return {
             "access_token": access,

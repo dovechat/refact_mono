@@ -264,4 +264,4 @@ async def test_unauthorized_access(client, test_tenant):
     """Test that endpoints require authentication"""
     response = await client.get(f"/api/v1/tenants/{test_tenant.id}/billing/balance")
 
-    assert response.status_code == 403
+    assert response.status_code == 401
