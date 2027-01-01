@@ -60,22 +60,6 @@ class Provider(enum.Enum):
     waba = "waba"
 
 
-from sqlalchemy import (
-    JSON,
-    BigInteger,
-    Boolean,
-    Column,
-    DateTime,
-    Enum,
-    ForeignKey,
-    Index,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-)
-
-
 class Line(Base):
     __tablename__ = "lines"
 

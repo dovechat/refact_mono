@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.tenants import Membership
 from repo.base import BaseRepository
-from schemas.tenant_schemas import MembershipCreate
 
 
 class MembershipRepository(BaseRepository[Membership]):

@@ -177,7 +177,7 @@ class ChannelAccountService:
                     json={"url": wh_url, "secret_token": secret_token},
                 )
                 log.info(f"res {res.json()}")
-            log.info(f"\n\n +++++++++++++ set_webhook with httpx.AsyncClient done \n\n")
+            log.info("\n\n set_webhook with httpx.AsyncClient done \n\n")
         except Exception as e:
             log.error(f"Send set_webhook failed : {e}")
 
@@ -438,7 +438,7 @@ class ChannelAccountService:
 
         log.info("connect_whatsapp_green qr received")
 
-        log.info(f"******** channel_service connect_whatsapp_green return qr")
+        log.info("channel_service connect_whatsapp_green return qr")
 
         return {"qr": qr, "id_instance": instance.external_id}
 
@@ -561,7 +561,7 @@ class ChannelAccountService:
     async def _set_waba_webhook(self, line_id, api_key, token: str):
         log.info("_set_waba_webhook line_id=%s", line_id)
         data = {"url": f"{settings.host_url}/api/v1/webhooks/whatsapp/waba/{line_id}/{token}"}
-        waba_wh_url = f"https://waba-sandbox.360dialog.io/v1/configs/webhook"
+        waba_wh_url = "https://waba-sandbox.360dialog.io/v1/configs/webhook"
         try:
             async with httpx.AsyncClient() as client:
                 res = await client.post(

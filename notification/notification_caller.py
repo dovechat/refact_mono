@@ -40,4 +40,4 @@ async def _do_notify(db: AsyncSession, line_id: uuid.UUID, channel_type: str | N
                 line_name=line.name,
                 channel_type=channel_type,
             )
-            log.info(f"notify_connection_error notify_line_connection_error ")
+            log.info("notify_connection_error notify_line_connection_error ")
