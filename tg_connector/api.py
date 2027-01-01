@@ -12,7 +12,7 @@ from dishka.integrations.fastapi import setup_dishka
 from tg_connector.kafka import start_kafka, stop_kafka
 from tg_connector.pool import pool
 from tg_connector.security import require_internal_token
-from tg_connector.sender import send_message
+from tg_connector.sender import broken_files_text, send_message
 from telethon.tl.functions.contacts import ImportContactsRequest
 from telethon.tl.types import InputPhoneContact
 from tg_connector.tg_client import TelegramClientWrapper
@@ -227,19 +227,24 @@ async def send_messages(req: SendMessageRequest):
     try:
         entity = await client.get_entity(req.phone)
 
-        sent = await send_message(
+        sent, failed = await send_message(
             client,
             entity,
             req.text,
             req.media,
         )
 
+        if not sent:
+            raise HTTPException(status_code=422, detail=broken_files_text(failed))
+
         return {
             "status": "sent",
-            "channel_msg_id": ",".join(str(m.id) for m in sent)
-            if isinstance(sent, list)
-            else str(sent.id),
+            "channel_msg_id": ",".join(str(m.id) for m in sent),
+            "failed_files": failed,
         }
+
+    except HTTPException:
+        raise
 
     except Exception as e:
         log.error(

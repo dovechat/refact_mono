@@ -1,22 +1,24 @@
+import asyncio
 import json
-
-import httpx
 
 from infra.crypto import decrypt
 
 
-async def get_file_from_s3(media_id: str) -> tuple[bytes, str]:
+def _read_object(media_id: str) -> tuple[bytes, str]:
+    from core.config import settings
     from services.storage_service import StorageService
 
-    url = StorageService().presigned_url(media_id)
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        cd = response.headers.get("content-disposition", "")
-        filename = "unnamed"
-        if "filename=" in cd:
-            filename = cd.split("filename=")[-1].strip("\"'")
-        return response.content, filename
+    response = StorageService().client.get_object(settings.s3_bucket, str(media_id))
+    try:
+        filename = response.headers.get("x-amz-meta-filename") or "unnamed"
+        return response.read(), filename
+    finally:
+        response.close()
+        response.release_conn()
+
+
+async def get_file_from_s3(media_id: str) -> tuple[bytes, str]:
+    return await asyncio.to_thread(_read_object, media_id)
 
 
 def decrypt_credentials(encrypted: dict) -> dict:

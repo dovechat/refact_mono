@@ -35,7 +35,7 @@ class StorageService:
             BytesIO(file_bytes),
             size,
             content_type=mime_type,
-            metadata={"filename": filename, "content_type": mime_type, "size": size},
+            metadata={"content_type": mime_type, "size": size},
         )
         log.info(f"StorageService.save_file media_id={media_id} filename={filename} size={size}")
         return {

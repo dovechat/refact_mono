@@ -218,6 +218,18 @@ class ChatService:
             raw_content=raw_content,
             error=error,
         )
+
+        failed_files = result.get("failed_files") if isinstance(result, dict) else None
+        if failed_files:
+            await manager.send_message_status(
+                str(data.conversation_id),
+                {
+                    "message_id": str(message.id),
+                    "status": "sent",
+                    "error": f"Файл {', '.join(failed_files)} повреждён и не отправлен",
+                },
+            )
+
         return MessageResponse.model_validate(message)
 
     async def create_msg_telegram_bot(self, data, files=None, current_user=None):

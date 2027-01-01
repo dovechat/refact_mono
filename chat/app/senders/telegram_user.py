@@ -11,6 +11,10 @@ from notification.notification_caller import notify_connection_error
 log = logging.getLogger(__name__)
 
 
+class BrokenFilesError(Exception):
+    pass
+
+
 class TelegramUserSender(BaseSender):
     def __init__(self):
         self.line_id = None
@@ -28,12 +32,16 @@ class TelegramUserSender(BaseSender):
 
     async def send_(self, action: str, payload: dict, db: AsyncSession = None):
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=120) as client:
                 response = await client.post(
                     f"{settings.tg_connector_url}/{action}",
                     json=payload,
                     headers={"X-Internal-Token": settings.internal_api_token},
                 )
+                if response.status_code == 422 and action == "send":
+                    detail = response.json().get("detail")
+                    if isinstance(detail, str):
+                        raise BrokenFilesError(detail)
                 response.raise_for_status()
                 result = response.json()
                 if not result.get("status") or result.get("status") not in (
@@ -43,6 +51,9 @@ class TelegramUserSender(BaseSender):
                 ):
                     raise Exception(f"Telegram API error: {result}")
                 return result
+
+        except BrokenFilesError:
+            raise
 
         except Exception as e:
             log.error(f"TelegramUserSender.send failed: {e}")
