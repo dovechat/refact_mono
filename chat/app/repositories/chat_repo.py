@@ -7,7 +7,7 @@ from sqlalchemy import and_, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from models.lines import ChannelAccount, Line
+from models.lines import ChannelAccount, ConnectionStatus, Line
 from models.messages import (
     Conversation,
     Message,
@@ -255,6 +255,13 @@ class ChatRepository(BaseRepository[Conversation]):
                 Line.tenant_id == tenant_id,
                 Line.status == "active",
                 ChannelAccount.channel_type != "telegram_bot",
+                ChannelAccount.connection_status == ConnectionStatus.connected,
+                sa.or_(
+                    ChannelAccount.channel_type != "telegram_user",
+                    ChannelAccount.credentials_encrypted["encrypted_data"]
+                    .as_string()
+                    .is_not(None),
+                ),
                 ~sa.exists().where(
                     and_(
                         Conversation.line_id == Line.id,

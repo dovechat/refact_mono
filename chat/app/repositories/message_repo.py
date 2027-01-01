@@ -78,7 +78,7 @@ class MessageRepository(BaseRepository[Message]):
         return await self.create(
             user_id=user_id,
             conversation_id=conversation_id,
-            channel_msg_id=channel_msg_id,
+            channel_msg_id=channel_msg_id or None,
             direction=direction,
             text=text,
             raw_content=raw_content or {},
