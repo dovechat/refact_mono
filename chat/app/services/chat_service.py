@@ -184,7 +184,14 @@ class ChatService:
         success = False
         error: Exception | None = None
         try:
-            result = await sender.send(data, self.db)
+            for attempt in range(1, 6):
+                try:
+                    result = await sender.send(data, self.db)
+                    break
+                except (httpx.ConnectError, httpx.ConnectTimeout):
+                    if attempt == 5:
+                        raise
+                    await asyncio.sleep(1)
             success = True
         except Exception as e:
             error = e
