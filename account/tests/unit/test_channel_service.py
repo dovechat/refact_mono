@@ -82,7 +82,7 @@ async def test_get_account_success(channel_service, mock_line, mock_channel_acco
     channel_service.line_repo.get_line_by_id.return_value = mock_line
     channel_service.channel_repo.get_by_line_and_type.return_value = mock_channel_account
 
-    result = await channel_service.get_account(line_id, tenant_id, ChannelType.whatsapp_green)
+    await channel_service.get_account(line_id, tenant_id, ChannelType.whatsapp_green)
     """
     assert isinstance(result, ChannelAccountResponse)
     assert result.line_id == mock_channel_account.line_id

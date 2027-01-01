@@ -57,7 +57,6 @@ class TelegramUserSender(BaseSender):
             raise
 
     async def send(self, data: MessageCreate, db: AsyncSession = None) -> dict:
-        log.info(f"\n\n TelegramUserSender.send data.media={data.media} \n\n")
         self.db = db
         return await self.send_(
             action="send",
@@ -86,9 +85,6 @@ class TelegramUserSender(BaseSender):
 
     async def delete(self, channel_msg_id: str, phone: str, db: AsyncSession = None):
         # return await self.listener.delete_message_user(self.line_id, phone, channel_msg_id)
-        log.info(
-            f"\n\n TelegramUserSender.delete channel_msg_id={channel_msg_id} phone={phone} \n\n"
-        )
         self.db = db or self.db
         return await self.send_(
             action="delete",

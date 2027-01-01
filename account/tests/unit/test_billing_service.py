@@ -261,9 +261,7 @@ async def test_update_tariff_success(billing_service, mock_tariff):
     mock_tariff.price = Decimal("15.00")
     billing_service.tariff_repo.update_tariff.return_value = mock_tariff
 
-    print(f"************** result BEFORE tariff_id {tariff_id} tariff_update {tariff_update}")
     result = await billing_service.update_tariff(tariff_id, tariff_update)
-    print(f"************** result {result}")
 
     billing_service.tariff_repo.update_tariff.assert_called_once()
     assert result.price == Decimal("15.00")

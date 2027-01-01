@@ -4,8 +4,6 @@ import pytest
 @pytest.mark.asyncio
 async def test_create_line_whatsapp(client, test_tenant, token_with_tenant):
     """Test creating WhatsApp line via API"""
-    print(f"------- test_tenant {test_tenant.id}")
-    print(f"------- token_with_tenant {token_with_tenant}")
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/",
         json={
@@ -167,13 +165,9 @@ async def test_delete_line_releases_instance(
         line = await session.get(Line, test_allocated_instance.allocated_to_line_id)
         line_id = line.id
 
-    print("line", line)
-
     response = await client.delete(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}", headers=token_with_tenant
     )
-
-    print("response", response)
 
     assert response.status_code == 204
 

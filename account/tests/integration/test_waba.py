@@ -18,8 +18,6 @@ async def test_waba_line_lifecycle(client: AsyncClient, token_with_tenant, test_
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/", json=line_data, headers=token_with_tenant
     )
-    print(response.status_code)
-    print(response.text)
     assert response.status_code == 201
     line_id = response.json()["id"]
 

@@ -143,7 +143,7 @@ class BotService:
                 "chat/app/services/bot_service.py "
                 f"BotService.handle_webhook enqueue failed e={e}\n\n"
             )
-            raise HTTPException(status_code=503, detail="Queue unavailable")
+            raise HTTPException(status_code=503, detail="Queue unavailable") from e
 
     async def process_update(
         self,

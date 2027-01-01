@@ -11,7 +11,6 @@ from tests.service_factories import make_chat_service
 from fastapi import HTTPException
 
 from app.schemas.chat_schemas import MessageCreate
-from app.services.chat_service import ChatService
 from models.messages import MessageDirection, MessageStatus
 
 

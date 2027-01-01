@@ -297,7 +297,7 @@ async def create_message_waba_template(
             "create_message_waba_template "
             f"bad components json e={e}\n\n"
         )
-        raise HTTPException(status_code=422, detail="Invalid components")
+        raise HTTPException(status_code=422, detail="Invalid components") from e
     data = MessageCreate(
         conversation_id=conversation_id,
         direction=MessageDirection.outbound,

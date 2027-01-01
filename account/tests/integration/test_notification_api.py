@@ -37,7 +37,6 @@ class TestNotificationSettingsAPI:
         data_ = response.json()
         if len(data_) > 0:
             data = data_[0]
-            print(f"data {data}")
             assert data["notification_type"] == "line_expiration"
             assert data["channel"] == "email"
             assert data["target"] == "test@example.com"

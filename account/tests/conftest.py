@@ -6,7 +6,6 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
-from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -141,13 +140,8 @@ async def token_with_tenant(client, test_user, test_tenant, token_headers):
             headers=token_headers,
         )
 
-    print(f"test_user {test_user.id}")
-    print(f"test_tenant {test_tenant.id}")
-    print(f"token_headers {token_headers}")
-
     assert response.status_code == 200
     new_token = response.json()["access_token"]
-    print(f"new_token {new_token}")
     yield {"Authorization": f"Bearer {new_token}"}
 
 
@@ -232,11 +226,6 @@ async def test_allocated_instance(test_tenant):
         line_id = line.id
         instance_id = instance.id
     yield instance
-    async with get_test_db() as session:
-        obj = await session.get(Line, line_id)
-        if obj:
-            await session.delete(obj)
-            await session.commit()
 
 
 @pytest.fixture

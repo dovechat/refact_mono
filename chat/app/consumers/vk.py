@@ -330,8 +330,6 @@ class VkListener:
             return
 
         raw_random_id = msg.get("random_id")
-        from_id = msg.get("from_id")
-        phone = str(from_id)
         channel_msg_id = str((msg.get("message") or {}).get("conversation_message_id") or "")
 
         async with di.transaction() as rc:

@@ -72,14 +72,6 @@ class LineService:
             raise HTTPException(
                 status_code=409, detail="No free instances, it needs to buy new one"
             )
-            """
-            external_id = f"wa_instance_{uuid.uuid4().hex[:8]}"
-            instance = await self.instance_repo.create_instance(
-                provider="green",
-                external_id=external_id
-            )
-            log.info(f"Created new WhatsApp instance: {external_id}")
-            """
 
         log.info(f"Allocating instance {instance.external_id} to line {line_id}")
 
@@ -109,12 +101,10 @@ class LineService:
         user: UserContext,
     ) -> ChannelAccountResponse:
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
-        log.info(f"\n\n LineService.add_channel line {line}")
         if not line:
             raise HTTPException(status_code=404, detail="Line not found")
 
         existing = await self.channel_account_repo.get_by_line_and_type(line_id, data.channel_type)
-        log.info(f"\n\n LineService.add_channel existing {existing}")
         if existing:
             raise HTTPException(status_code=400, detail="Channel already exists for this provider")
 
@@ -133,7 +123,6 @@ class LineService:
             expires_at=expires_at,
         )
 
-        log.info(f"\n\n !!! ---- LineService.add_channel account {account} --- \n\n")
 
         if data.channel_type == ChannelType.whatsapp_green:
             await self._allocate_whatsapp_instance(line_id)
@@ -263,8 +252,6 @@ class LineService:
         update_data = data.model_dump(exclude_unset=True)
         updated_line = await self.line_repo.update_line(line, **update_data)
 
-        log.info(f"/n/n ******************** update_data {update_data}")
-        log.info(f"/n/n ******************** updated_line {updated_line}")
 
         return LineResponse.model_validate(updated_line)
 
@@ -279,7 +266,6 @@ class LineService:
 
         accounts = await self.channel_account_repo.get_by_line(line_id)
         for account in accounts:
-            print(f"account.channel_type  {type(account.channel_type)} {account.channel_type}")
             if account.channel_type == "whatsapp_green":
                 instance = await self.instance_repo.get_instance_by_line(line.id)
                 if instance:

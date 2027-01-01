@@ -6,8 +6,6 @@ import pytest
 from tests.service_factories import make_line_service
 from fastapi import HTTPException
 
-from app.services.line_service import LineService
-
 
 def make_service():
     db = MagicMock()

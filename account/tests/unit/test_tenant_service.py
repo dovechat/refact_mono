@@ -68,8 +68,6 @@ async def test_get_tenant_success(mock_tenant):
     mock_repo.get_tenant_by_id.return_value = mock_tenant
 
     result = await service.get_tenant(mock_tenant.id)
-    print(f"-------------- result {result}")
-    print(f"-------------- mock_tenant {mock_tenant.id}")
 
     mock_repo.get_tenant_by_id.assert_called_once_with(mock_tenant.id)
     assert result.id == mock_tenant.id

@@ -220,19 +220,19 @@ class ChatService:
         )
         return MessageResponse.model_validate(message)
 
-    async def create_msg_telegram_bot(self, data, files=[], current_user=None):
+    async def create_msg_telegram_bot(self, data, files=None, current_user=None):
         return await self._process_queue_outgoing("telegram_bot", data, current_user)
 
-    async def create_msg_telegram_user(self, data, files=[], current_user=None):
+    async def create_msg_telegram_user(self, data, files=None, current_user=None):
         return await self._process_queue_outgoing("telegram_user", data, current_user)
 
-    async def create_msg_whatsapp_green(self, data, files=[], current_user=None):
+    async def create_msg_whatsapp_green(self, data, files=None, current_user=None):
         return await self._process_queue_outgoing("whatsapp_green", data, current_user)
 
-    async def create_msg_waba(self, data, files=[], current_user=None):
+    async def create_msg_waba(self, data, files=None, current_user=None):
         return await self._process_queue_outgoing("waba", data, current_user)
 
-    async def create_msg_vk(self, data, files=[], current_user=None):
+    async def create_msg_vk(self, data, files=None, current_user=None):
         return await self._process_queue_outgoing("vk", data, current_user)
 
     async def edit_outgoing_message(
@@ -258,7 +258,7 @@ class ChatService:
         sender = await self._init_sender(channel_type, message.conversation_id)
 
         try:
-            result = await sender.edit(message.channel_msg_id, phone, text)
+            await sender.edit(message.channel_msg_id, phone, text)
             await self.msg_repo.update(message, text=text)
         except Exception as e:
             log.error(
@@ -272,7 +272,7 @@ class ChatService:
             ):
                 await notify_connection_error(line_id, channel_type, self.db)
             # WS-событие не отправляем: в канале остался старый текст
-            raise HTTPException(status_code=502, detail=f"Failed to edit message in channel: {e}")
+            raise HTTPException(status_code=502, detail=f"Failed to edit message in channel: {e}") from e
 
         conversation_id = str(message.conversation_id)
         message_pk = str(message.id)
@@ -308,7 +308,7 @@ class ChatService:
         if message.channel_msg_id:
             sender = await self._init_sender(channel_type, message.conversation_id)
             try:
-                result = await sender.delete(message.channel_msg_id, phone)
+                await sender.delete(message.channel_msg_id, phone)
             except Exception as e:
                 log.error(
                     "\n\n !!! --- ERROR --- !!! "
@@ -329,7 +329,7 @@ class ChatService:
                 raise HTTPException(
                     status_code=502,
                     detail=f"Failed to delete message in channel: {e}",
-                )
+                ) from e
 
         crm_message_id = (message.raw_content or {}).get("crm_message_id")
         conversation_id = message.conversation_id

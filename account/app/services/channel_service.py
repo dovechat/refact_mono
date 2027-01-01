@@ -146,20 +146,12 @@ class ChannelAccountService:
         tenant_id: uuid.UUID,
         channel_type: ChannelType,
     ) -> ChannelAccountResponse:
-        log.info(
-            f"\n\n --- ChannelAccountService.update_account line_id {line_id}  "
-            f"channel_type {channel_type} --- \n\n"
-        )
         account = await self.channel_repo.get_by_line_and_type(line_id, channel_type)
         if not account:
             raise HTTPException(status_code=404, detail="Channel not found")
 
         new_status = (
             "connected" if account.connection_status.value != "connected" else "disconnected"
-        )
-        log.info(
-            f"\n\n --- account.connection_status {account.connection_status} "
-            f"new_status {new_status} --- \n\n"
         )
         await self.channel_repo.update_account(account, connection_status=new_status)
         account = await self.channel_repo.get_by_line_and_type(line_id, channel_type)
@@ -169,7 +161,6 @@ class ChannelAccountService:
         try:
             # raise Exception("Test retry")
             wh_url = f"{settings.tg_webhook_url}/{line_id}"
-            log.info(f"\n\n +++++++++++++  wh_url {wh_url}  \n\n")
 
             async with httpx.AsyncClient(trust_env=False) as client:
                 res = await client.post(
@@ -177,7 +168,6 @@ class ChannelAccountService:
                     json={"url": wh_url, "secret_token": secret_token},
                 )
                 log.info(f"res {res.json()}")
-            log.info("\n\n set_webhook with httpx.AsyncClient done \n\n")
         except Exception as e:
             log.error(f"Send set_webhook failed : {e}")
 
@@ -369,10 +359,6 @@ class ChannelAccountService:
         )
 
     async def connect_whatsapp_green(self, line_id: uuid.UUID, tenant_id: uuid.UUID) -> dict:
-        log.info(
-            f"******** channel_service connect_whatsapp_green "
-            f"line_id {line_id} tenant_id {tenant_id}"
-        )
         # 1. Проверяем линию
         line = await self.line_repo.get_line_by_id(line_id, tenant_id)
         if not line:
@@ -380,8 +366,6 @@ class ChannelAccountService:
                 f"!!! --- ERROR --- channel_service connect_whatsapp_green line {line} NOT FOUND"
             )
             raise HTTPException(404, "Line not found")
-
-        log.info(f"******** channel_service connect_whatsapp_green line {line}")
 
         """
         # 2. Проверяем, нет ли уже аккаунта WhatsApp Green для этой линии
@@ -403,7 +387,6 @@ class ChannelAccountService:
                 credentials_encrypted={},
             )
         # 3. Берём свободный инстанс
-        log.info(f"******** channel_service connect_whatsapp_green account {account}")
         instance = await self.instance_repo.get_free_green_instance()
         if instance:
             log.info("connect_whatsapp_green instance_id=%s", instance.id)
@@ -431,14 +414,8 @@ class ChannelAccountService:
             )
             raise HTTPException(400, "Set up your instance token")
 
-        log.info(f"*+*+*+*+* channel_service connect_whatsapp_green instance {instance}")
-
         # 4. Получаем QR от Green API
         qr = await self.get_qr_from_green(instance.external_id, token)
-
-        log.info("connect_whatsapp_green qr received")
-
-        log.info("channel_service connect_whatsapp_green return qr")
 
         return {"qr": qr, "id_instance": instance.external_id}
 
@@ -485,11 +462,11 @@ class ChannelAccountService:
         except httpx.ReadTimeout:
             msg = "!!! --- ERROR: Send green set_webhook request returns timeout"
             log.error(msg)
-            raise HTTPException(status_code=504, detail=msg)
+            raise HTTPException(status_code=504, detail=msg) from None
         except Exception as e:
             msg = f"!!! --- ERROR: Send green set_webhook failed : {type(e).__name__}"
             log.error(msg)
-            raise HTTPException(status_code=400, detail=msg)
+            raise HTTPException(status_code=400, detail=msg) from e
 
     async def get_qr_from_green(self, id_instance: str, api_token: str) -> str:
         log.info(f"get_qr_from_green id_instance={id_instance}")
@@ -498,7 +475,7 @@ class ChannelAccountService:
             try:
                 res = await client.get(url, timeout=30)
             except httpx.ReadTimeout:
-                raise HTTPException(408, detail="Таймаут подключения к WhatsApp")
+                raise HTTPException(408, detail="Таймаут подключения к WhatsApp") from None
             res.raise_for_status()
             data = res.json()
             log.info("get_qr_from_green response type=%s", data.get("type"))
@@ -527,7 +504,7 @@ class ChannelAccountService:
                     "\n\n !!! --- ERROR --- !!! account/app/services/channel_service.py "
                     f"ChannelAccountService.tg_connector_call request failed e={e}\n\n"
                 )
-                raise HTTPException(502, detail="Telegram connector unavailable")
+                raise HTTPException(502, detail="Telegram connector unavailable") from e
         if res.status_code >= 400:
             raise HTTPException(502, detail="Telegram connector error")
         return res.json()

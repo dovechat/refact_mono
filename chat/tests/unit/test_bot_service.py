@@ -8,8 +8,6 @@ import pytest
 from tests.service_factories import make_bot_service
 from fastapi import HTTPException
 
-from app.services.bot_service import BotService
-
 
 def make_service():
     db = MagicMock()

@@ -11,7 +11,6 @@ from app.services.webhook_service import (
     MessageStatusHandler,
     StateChangedHandler,
     WebhookHandlerFactory,
-    WebhookService,
 )
 
 

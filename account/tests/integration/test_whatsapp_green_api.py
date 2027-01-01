@@ -12,13 +12,8 @@ async def test_configure_whatsapp_green_success(
     client: AsyncClient, test_line, test_tenant, token_with_tenant, test_db
 ):
     """Test successful WhatsApp Green configuration"""
-    print("test_line_id", test_line.id)
     line_id = test_line.id
     payload = {"id_instance": "test_instance_123", "api_token": "secret_token_456"}
-
-    print(f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green")
-    print(payload)
-    print(token_with_tenant)
 
     response = await client.post(
         f"/api/v1/tenants/{test_tenant.id}/lines/{line_id}/account/whatsapp-green",
@@ -28,11 +23,9 @@ async def test_configure_whatsapp_green_success(
 
     # assert response.status_code == 200
     data = response.json()
-    print("data", data)
 
     if "line_id" in data:
         assert data["line_id"] == str(line_id)
-        print("*--*-*-*-*-*-*-*-")
         assert data["status"] == "ok"
         # Verify in DB using test_db fixture
         repo = ChannelAccountRepository(test_db)
@@ -40,7 +33,6 @@ async def test_configure_whatsapp_green_success(
         assert accounts is not None
         if len(accounts) > 0:
             account = accounts[0]
-            print("account", account)
             assert "encrypted_data" in account.credentials_encrypted
     elif "detail" in data:
         assert "Send green set_webhook failed" in data.get("detail")
@@ -139,5 +131,4 @@ async def test_whatsapp_green_webhook_qr_scanned(
     accounts = await repo.get_by_line(line_id)
     if len(accounts) > 0:
         account = accounts[0]
-        print("account.connection_status", account.connection_status)
         assert account.connection_status.value in ["connected", "disconnected"]

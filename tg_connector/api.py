@@ -154,7 +154,6 @@ async def check_qr_status(token: str):
     state = _qr_state.get(token)
     if not state:
         return {"status": "not_found"}
-    log.info(f"\n\n --- state {state} \n\n")
     return {
         "status": state["status"],
         "session": state.get("session"),
@@ -164,11 +163,9 @@ async def check_qr_status(token: str):
 
 @app.post("/prod/check-phone", dependencies=[Depends(require_internal_token)])
 async def check_phone(req: PhoneRequest):
-    log.info("\n\n ------ /prod/check-phone check_phone start")
     if not req.session_string:
         return {"error": "session_string required"}
     client = TelegramClientWrapper(session_string=req.session_string)
-    log.info(f"\n\n ------ check_phone client {client}")
     try:
         await client.connect()
         result = await client(
@@ -186,11 +183,9 @@ async def check_phone(req: PhoneRequest):
         exists = len(result.users) > 0
         user_id = result.users[0].id if exists else None
         res = {"exists": exists, "user_id": user_id}
-        log.info(f"\n\n ------ check_phone client return res {res}")
         return res
     finally:
         await client.disconnect()
-        log.info("\n\n ------ check_phone finish")
 
 
 @app.get("/status")
@@ -221,7 +216,7 @@ async def stop_channel(line_id: str):
     dependencies=[Depends(require_internal_token)],
 )
 async def send_messages(req: SendMessageRequest):
-    log.info(f"\n\n req {req} req")
+
     client = pool.get_client(req.line_id)
     if not client:
         raise HTTPException(
@@ -255,7 +250,7 @@ async def send_messages(req: SendMessageRequest):
         raise HTTPException(
             status_code=502,
             detail=str(e),
-        )
+        ) from e
 
 
 @app.post(
@@ -277,7 +272,7 @@ async def edit_message(req: EditMessageRequest):
             "\n\n !!! --- ERROR --- !!! mono/tg_connector/api.py "
             f"edit_message edit_message failed line={req.line_id} e={e}\n\n"
         )
-        raise HTTPException(status_code=502, detail=str(e))
+        raise HTTPException(status_code=502, detail=str(e)) from e
 
 
 @app.post(
@@ -303,4 +298,4 @@ async def delete_message(req: DeleteMessageRequest):
             "\n\n !!! --- ERROR --- !!! mono/tg_connector/api.py "
             f"delete_message delete_message failed line={req.line_id} e={e}\n\n"
         )
-        raise HTTPException(status_code=502, detail=str(e))
+        raise HTTPException(status_code=502, detail=str(e)) from e

@@ -15,9 +15,6 @@ import pytest
 from tests.service_factories import make_chat_service, make_line_service
 from fastapi import HTTPException
 
-from app.services.chat_service import ChatService
-from app.services.line_service import LineService
-
 
 @pytest.fixture
 def chat_service():

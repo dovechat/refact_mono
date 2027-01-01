@@ -116,7 +116,7 @@ class ChannelConnection:
 
         self.client = TelegramClientWrapper(session_string=session_string)
 
-        log.info(f"\n\n[pool] CONNECT LINE id={self.line_id}\n\n")
+        log.info(f"[pool] CONNECT LINE id={self.line_id}")
 
         await self.client.connect()
 
@@ -218,8 +218,8 @@ class ChannelConnection:
                 return
 
             log.info(
-                f"\n\n  *** telegram_user_message_delete "
-                f"sender_phone={sender_phone}\n\n "
+                f"  *** telegram_user_message_delete "
+                f"sender_phone={sender_phone}"
             )
             await send_event(
                 "telegram_user_message_delete",
@@ -352,10 +352,6 @@ class ConnectionPool:
 
     async def start_all(self):
         rows = await self._eligible_line_ids()
-        log.info(
-            f"\n\n[pool] start_all: {len(rows)} eligible telegram_user "
-            "channels\n\n"
-        )
         for line_id, phone in rows:
             await self.start_channel(line_id, phone)
 

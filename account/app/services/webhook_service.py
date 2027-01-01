@@ -76,7 +76,6 @@ class WebhookService:
         creds = json.loads(creds_js)
         group_id_db = creds.get("group_id", "")
         confirmation_code = creds.get("confirmation_code", "")
-        log.info(f"------- group_id {group_id} group_id_db {group_id_db}")
         mismatch = bool(group_id) and str(group_id) != str(group_id_db)
         connection_error = "group_id mismatch" if mismatch else None
         status = "error" if mismatch else "connected"
