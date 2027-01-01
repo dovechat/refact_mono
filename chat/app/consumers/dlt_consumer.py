@@ -1,18 +1,15 @@
 import asyncio
 import json
 import logging
-import uuid
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
 from app.core.log_filter import install_log_masking
-from app.schemas.chat_schemas import MessageCreate
 from app.services.chat_service import ChatService
 from app.services.crm_client import get_crm_client
 from core.config import settings
 from app.core import di
-from models.messages import MessageDirection, MessageStatus
-from schemas.auth_schemas import UserContext
+
 
 log = logging.getLogger(__name__)
 
@@ -28,23 +25,11 @@ async def process_dlt_message(
     event_data: dict,
     chat_service: ChatService,
 ):
-    channel_type = event_data.get("channel_type")
-    data = MessageCreate(
-        message_id=event_data.get("message_id"),
-        conversation_id=uuid.UUID(event_data["conversation_id"]),
-        direction=MessageDirection.outbound,
-        phone=event_data["phone"],
-        text=event_data["text"],
-        status=MessageStatus.sent,
-        media=event_data.get("media", []),
+    from app.consumers.outgoing_consumer import process_message
+
+    await process_message(
+        event_data, event_data.get("channel_type"), chat_service, get_crm_client(), None
     )
-    current_user = UserContext(
-        id=uuid.UUID(event_data["user_id"]),
-        email=event_data["user_email"],
-    )
-    handler = getattr(chat_service, settings.CHANNEL_HANDLERS[channel_type])
-    kwargs = dict(data=data, files=[], current_user=current_user)
-    await handler(**kwargs)
 
 
 async def process_dlt_incoming(event_data: dict, chat_service: ChatService):

@@ -78,7 +78,7 @@ class CleanupService:
                             f"setSettings instance={ext_id} "
                             f"status={resp.status_code} e={resp.text}\n\n"
                         )
-                except httpx.TimeoutException as e:
+                except Exception as e:
                     log.error(
                         f"{ERR} CleanupService._cleanup_green_instance "
                         f"setSettings timeout instance={ext_id} e={e}\n\n"
